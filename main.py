@@ -2,6 +2,7 @@ import os
 import json
 import time
 from datetime import datetime, timezone
+from urllib.parse import quote
 import requests
 import yfinance as yf
 import pandas as pd
@@ -97,6 +98,19 @@ tickers = list(SECTORS.keys()) + [
     TNX_TICKER
 ]
 
+# TradingView 代號對照表（Yahoo 特殊宏觀代號轉成 TradingView 專屬代碼）
+TV_SYMBOL_MAP = {
+    '^VIX': 'TVC:VIX',
+    '^VIX3M': 'CBOE:VIX3M',
+    'VIX_RATIO': 'CBOE:VIX/CBOE:VIX3M',
+    'DX-Y.NYB': 'TVC:DXY',
+    '^TNX': 'TVC:US10Y'
+}
+
+# 如你有自訂 TradingView 儲存版面（網址 chart/XXXXXXXX/ 中間段 ID），可填入例如 "AbCdEfGh"
+# 留空 "" 則預設跳去 TradingView 標準 Superchart
+TV_LAYOUT_ID = ""
+
 # ==========================================
 # 止損、溫度計排除、起漲突破提示與標準化 RRG 參數
 # ==========================================
@@ -125,6 +139,40 @@ QUADRANT_ZH = {
     "Weakening": "轉弱",
     "Lagging": "落後"
 }
+
+
+# ==========================================
+# 共用工具：TradingView 超連結與安全按行截斷
+# ==========================================
+def tv_link(ticker, label=None, bold=True):
+    """生成 Discord 可點擊嘅 TradingView 圖表超連結"""
+    tv_sym = TV_SYMBOL_MAP.get(ticker, ticker)
+    encoded_sym = quote(tv_sym, safe="")
+    base = (
+        f"https://www.tradingview.com/chart/{TV_LAYOUT_ID}/?symbol={encoded_sym}"
+        if TV_LAYOUT_ID
+        else f"https://www.tradingview.com/chart/?symbol={encoded_sym}"
+    )
+    text = label if label is not None else ticker
+    display = f"**{text}**" if bold else text
+    return f"[{display}]({base})"
+
+
+def safe_truncate_lines(text, max_len=4050):
+    """按完整行截斷超長 Embed，防止喺 Markdown 超連結中間斷開導致亂碼"""
+    if len(text) <= max_len:
+        return text
+    suffix = "\n-# ...(內容過長已截斷)"
+    limit = max_len - len(suffix)
+    kept = []
+    curr_len = 0
+    for line in text.splitlines():
+        add_len = len(line) + (1 if kept else 0)
+        if curr_len + add_len > limit:
+            break
+        kept.append(line)
+        curr_len += add_len
+    return "\n".join(kept) + suffix
 
 
 # ==========================================
@@ -343,9 +391,12 @@ def detect_rs_breakout(rating_vals, score_vals):
 
 
 def build_vix_metrics(raw_vix_series, raw_vix3m_series=None):
-    """獨立計算 VIX 讀數、20D 均線，以及 VIX / VIX3M 期限結構（手機雙層精簡版）"""
+    """獨立計算 VIX 讀數、20D 均線，以及 VIX / VIX3M 期限結構（附 TradingView 連結）"""
+    vix_tag = tv_link(VIX_TICKER, label="VIX")
+    ratio_tag = tv_link("VIX_RATIO", label="VIX/VIX3M")
+
     if raw_vix_series is None or raw_vix_series.empty:
-        return "⚪ **VIX** 暫未能取得數據\n⚪ **VIX/VIX3M** 暫未能取得數據", None
+        return f"⚪ {vix_tag} 暫未能取得數據\n⚪ {ratio_tag} 暫未能取得數據", None
 
     vix_latest = float(raw_vix_series.iloc[-1])
     if len(raw_vix_series) >= 2:
@@ -371,7 +422,7 @@ def build_vix_metrics(raw_vix_series, raw_vix3m_series=None):
 
     vix_trend = "高於均線" if vix_latest > vix_sma20 else "低於均線"
     vix_block = (
-        f"{vix_emoji} **VIX** `{vix_latest:.2f}` (`{vix_chg_pct:+.1f}%`) · {vix_status}\n"
+        f"{vix_emoji} {vix_tag} `{vix_latest:.2f}` (`{vix_chg_pct:+.1f}%`) · {vix_status}\n"
         f"-#  20D均 {vix_sma20:.2f} ({vix_trend})"
     )
 
@@ -380,7 +431,7 @@ def build_vix_metrics(raw_vix_series, raw_vix3m_series=None):
     term_emoji = "⚪"
     term_title = "數據缺失"
     term_note = "暫未能取得 VIX3M"
-    term_block = "⚪ **VIX/VIX3M** 暫未能取得數據"
+    term_block = f"⚪ {ratio_tag} 暫未能取得數據"
 
     if raw_vix3m_series is not None and not raw_vix3m_series.empty:
         aligned = pd.concat(
@@ -424,7 +475,7 @@ def build_vix_metrics(raw_vix_series, raw_vix3m_series=None):
                     term_title, term_note = "正價差 Contango", "結構健康"
 
             term_block = (
-                f"{term_emoji} **VIX/VIX3M** `{term_ratio:.2f}` · {term_title}\n"
+                f"{term_emoji} {ratio_tag} `{term_ratio:.2f}` · {term_title}\n"
                 f"-#  VIX3M {vix3m_latest:.2f} · {term_note}"
             )
 
@@ -444,9 +495,12 @@ def build_vix_metrics(raw_vix_series, raw_vix3m_series=None):
 
 
 def build_dxy_tnx_metrics(raw_dxy_series, raw_tnx_series):
-    """獨立計算美元指數 (DXY) 與 10 年期美債息 (US10Y)，以手機雙層格式輸出"""
+    """獨立計算美元指數 (DXY) 與 10 年期美債息 (US10Y)（附 TradingView 連結）"""
+    dxy_tag = tv_link(DXY_TICKER, label="DXY 美元")
+    tnx_tag = tv_link(TNX_TICKER, label="US10Y 債息")
+
     if raw_dxy_series is None or raw_dxy_series.empty:
-        dxy_block = "⚪ **DXY 美元** 暫未能取得數據"
+        dxy_block = f"⚪ {dxy_tag} 暫未能取得數據"
     else:
         dxy_latest = float(raw_dxy_series.iloc[-1])
         if len(raw_dxy_series) >= 2:
@@ -474,12 +528,12 @@ def build_dxy_tnx_metrics(raw_dxy_series, raw_tnx_series):
             dxy_emoji, dxy_status, dxy_pos = "🟡", "區間震盪", "均線之間"
 
         dxy_block = (
-            f"{dxy_emoji} **DXY 美元** `{dxy_latest:.2f}` (`{dxy_chg_pct:+.2f}%`) · {dxy_status}\n"
+            f"{dxy_emoji} {dxy_tag} `{dxy_latest:.2f}` (`{dxy_chg_pct:+.2f}%`) · {dxy_status}\n"
             f"-#  20D均 {dxy_sma20:.2f} · 50D均 {dxy_sma50:.2f} ({dxy_pos})"
         )
 
     if raw_tnx_series is None or raw_tnx_series.empty:
-        tnx_block = "⚪ **US10Y 債息** 暫未能取得數據"
+        tnx_block = f"⚪ {tnx_tag} 暫未能取得數據"
     else:
         tnx_s = raw_tnx_series.copy()
         if float(tnx_s.iloc[-1]) > 20.0:
@@ -507,7 +561,7 @@ def build_dxy_tnx_metrics(raw_dxy_series, raw_tnx_series):
 
         tnx_trend = "高於20D均" if tnx_latest > tnx_sma20 else "低於20D均"
         tnx_block = (
-            f"{tnx_emoji} **US10Y 債息** `{tnx_latest:.2f}%` (`{tnx_chg_bp:+.1f}bp`) · {tnx_status}\n"
+            f"{tnx_emoji} {tnx_tag} `{tnx_latest:.2f}%` (`{tnx_chg_bp:+.1f}bp`) · {tnx_status}\n"
             f"-#  20D均 {tnx_sma20:.2f}% · 5D {tnx_5d_bp:+.0f}bp ({tnx_trend})"
         )
 
@@ -680,12 +734,14 @@ def calculate_rrg_and_rs(prev_history):
     else:
         spy_rs_display = f"RS {calc_virtual_rs_rating(0.0, df_rs['rs_score']):02d}"
 
+    spy_tag = tv_link(BENCHMARK)
     if is_bull_market:
-        spy_line = f"🟢 **SPY** `{spy_rs_display}` · 多頭牛市 (企穩 SMA200)"
+        spy_line = f"🟢 {spy_tag} `{spy_rs_display}` · 多頭牛市 (企穩 SMA200)"
     else:
-        spy_line = f"🔴 **SPY** `{spy_rs_display}` · 空頭警戒 (跌破 SMA200)"
+        spy_line = f"🔴 {spy_tag} `{spy_rs_display}` · 空頭警戒 (跌破 SMA200)"
 
     rsp_info = None
+    rsp_tag = tv_link(EQUAL_WEIGHT_BENCHMARK)
     if EQUAL_WEIGHT_BENCHMARK in data.columns:
         rsp_series = data[EQUAL_WEIGHT_BENCHMARK].dropna()
         rsp_latest = float(rsp_series.iloc[-1])
@@ -726,7 +782,7 @@ def calculate_rrg_and_rs(prev_history):
             rsp_vs_spy = "持平"
 
         rsp_line = (
-            f"{rsp_sma_emoji} **RSP** `RS {rsp_rs_rating:02d}` · {rsp_sma_text}\n"
+            f"{rsp_sma_emoji} {rsp_tag} `RS {rsp_rs_rating:02d}` · {rsp_sma_text}\n"
             f"-#  {rsp_quad_emoji}{rsp_quad_zh}({rsp_ratio_z:+.1f}σ) · {rsp_vs_spy} SPY (等權平均參考)"
         )
         rsp_info = {
@@ -737,7 +793,7 @@ def calculate_rrg_and_rs(prev_history):
             "vs_spy": rsp_vs_spy
         }
     else:
-        rsp_line = "⚪ **RSP** 暫未能取得數據"
+        rsp_line = f"⚪ {rsp_tag} 暫未能取得數據"
 
     vix_block, vix_info = build_vix_metrics(raw_vix_series, raw_vix3m_series)
     dxy_tnx_block = build_dxy_tnx_metrics(raw_dxy_series, raw_tnx_series)
@@ -768,13 +824,14 @@ def format_rank_change(current_rank, prev_rank):
 
 
 def generate_mobile_list(sub_df, prev_history, trade_date):
-    """生成手機直向專用三層清晰卡片清單（無現價、無配倉，含起漲突破 🔥 標記）"""
+    """生成手機直向專用三層清晰卡片清單（無現價、無配倉、點擊代號彈去 TradingView）"""
     lines = []
     rotations = []
 
     for _, row in sub_df.iterrows():
         rank = int(row['global_rank'])
         ticker = row['ticker']
+        ticker_link = tv_link(ticker)
 
         item_hist = prev_history.get(ticker, {})
         all_records = item_hist.get('records', [])
@@ -833,7 +890,7 @@ def generate_mobile_list(sub_df, prev_history, trade_date):
             rotations.append((
                 priority,
                 rank,
-                f"▸ **#{rank:02d} {ticker}** {name} `RS {int(row['rs_rating']):02d}`\n"
+                f"▸ **#{rank:02d}** {ticker_link} {name} `RS {int(row['rs_rating']):02d}`\n"
                 f"-#  {prev_emoji}{prev_quad_zh} ➔ {emoji}{quad_zh} (趨勢 {ratio_z:+.1f}σ / 動能 {mom_z:+.1f}σ)"
             ))
 
@@ -858,7 +915,7 @@ def generate_mobile_list(sub_df, prev_history, trade_date):
         if ticker in THERMOMETER_ONLY_TICKERS:
             sub2_parts.append("🌡️宏觀溫度計")
 
-        line_main = f"{emoji} **#{rank:02d} {ticker}** {name} `{rs_badge}` {change_str}{streak_icon}"
+        line_main = f"{emoji} **#{rank:02d}** {ticker_link} {name} `{rs_badge}` {change_str}{streak_icon}"
         line_sub_1 = "-#  " + " · ".join(sub1_parts)
         line_sub_2 = "-#  " + " · ".join(sub2_parts)
         lines.append(f"{line_main}\n{line_sub_1}\n{line_sub_2}")
@@ -880,19 +937,21 @@ def build_rs_streak_summary(df):
 
     streak_df = streak_df.sort_values(by=['global_rank'], ascending=[True])
 
+    max_show = 8
     lines = []
-    for _, row in streak_df.head(10).iterrows():
+    for _, row in streak_df.head(max_show).iterrows():
         quad_zh = QUADRANT_ZH.get(row['quadrant'], row['quadrant'])
         thermo_tag = " · 🌡️溫度計" if row['ticker'] in THERMOMETER_ONLY_TICKERS else ""
+        t_link = tv_link(row['ticker'])
         lines.append(
-            f"🔥 **#{int(row['global_rank']):02d} {row['ticker']}** {row['name']} "
+            f"🔥 **#{int(row['global_rank']):02d}** {t_link} {row['name']} "
             f"`RS {int(row['rs_rating']):02d}` (連升{int(row['rs_up_streak'])}日 `+{int(row['rs_streak_delta'])}`)\n"
             f"-#  {row['quad_emoji']}{quad_zh}({float(row['ratio_z']):+.1f}σ) · 近4日 {row['rs_trail']}{thermo_tag}"
         )
 
     extra_note = (
-        f"\n-# ...另外尚有 {len(streak_df) - 10} 檔剛起漲突破（明細見下方 🔥 標記）"
-        if len(streak_df) > 10
+        f"\n-# ...另外尚有 {len(streak_df) - max_show} 檔剛起漲突破（明細見下方 🔥 標記）"
+        if len(streak_df) > max_show
         else ""
     )
     return header + "\n" + "\n".join(lines) + extra_note
@@ -927,7 +986,12 @@ def build_spy_benchmark_summary(df, rsp_info=None, vix_info=None):
     else:
         breadth_tag = "極度窄幅（權重抱團⚠️）"
 
-    rsp_part = f" · **RSP** `RS {rsp_info['rs_rating']:02d}` ({rsp_info['vs_spy']})" if rsp_info else ""
+    spy_tag = tv_link(BENCHMARK)
+    rsp_part = (
+        f" · {tv_link(EQUAL_WEIGHT_BENCHMARK)} `RS {rsp_info['rs_rating']:02d}` ({rsp_info['vs_spy']})"
+        if rsp_info
+        else ""
+    )
 
     vix_part = ""
     if vix_info:
@@ -937,7 +1001,7 @@ def build_spy_benchmark_summary(df, rsp_info=None, vix_info=None):
             else ""
         )
         vix_part = (
-            f"\n▸ **VIX** {vix_info['emoji']}`{vix_info['latest']:.2f}` (`{vix_info['chg_pct']:+.1f}%`){term_str}\n"
+            f"\n▸ {tv_link(VIX_TICKER, label='VIX')} {vix_info['emoji']}`{vix_info['latest']:.2f}` (`{vix_info['chg_pct']:+.1f}%`){term_str}\n"
             f"-#  {vix_info['term_emoji']} {vix_info['term_title']} · {vix_info['term_note']}"
         )
 
@@ -946,7 +1010,7 @@ def build_spy_benchmark_summary(df, rsp_info=None, vix_info=None):
 
     return (
         f"### 🎯 大市基準與廣度\n"
-        f"▸ **SPY** `{spy_rs_str}`{rsp_part}\n"
+        f"▸ {spy_tag} `{spy_rs_str}`{rsp_part}\n"
         f"▸ **跑贏門檻** **`{threshold_str}`** · 廣度 `{beat_count}/{n} ({beat_pct:.0f}%)`\n"
         f"-#  {breadth_tag}{shield_note}"
         f"{vix_part}"
@@ -961,7 +1025,7 @@ def build_top_leading_summary(df, is_bull_market):
 
     if not macro_leading.empty:
         macro_tags = [
-            f"{row['ticker']}({row['name']} RS {int(row['rs_rating']):02d})"
+            f"{tv_link(row['ticker'], bold=False)}({row['name']} RS {int(row['rs_rating']):02d})"
             for _, row in macro_leading.iterrows()
         ]
         macro_note = f"\n-# 🌡️ 領先宏觀溫度計：{' · '.join(macro_tags)}（不列作股票強勢榜）"
@@ -975,8 +1039,9 @@ def build_top_leading_summary(df, is_bull_market):
 
     lines = []
     for _, row in equity_leading.iterrows():
+        t_link = tv_link(row['ticker'])
         lines.append(
-            f"🟢 **#{int(row['global_rank']):02d} {row['ticker']}** {row['name']} "
+            f"🟢 **#{int(row['global_rank']):02d}** {t_link} {row['name']} "
             f"`RS {int(row['rs_rating']):02d}` · 強{row['ratio_z']:+.1f}σ\n"
             f"-#  {ATR_MULTIPLIER:g}xATR止損 ${row['atr_stop_price']:.2f} (-{row['atr_stop_pct']:.1f}%) · 年波 {row['ann_vol_20d']:.0f}%"
         )
@@ -991,6 +1056,7 @@ def build_system_legend():
     """於最後一張 Embed 底部附上完整系統圖示與指標說明（手機直向細字不折行）"""
     return (
         "### 📖 系統圖示與指標說明\n"
+        "-# 💡 點擊藍色標的代號即可直接彈去 TradingView 圖表\n"
         "-# **【RRG 四象限】**\n"
         "-# 🟢 領先(強勢主升) · 🔵 改善(築底反轉)\n"
         "-# 🟡 轉弱(高位減速) · 🔴 落後(弱勢迴避)\n"
@@ -1041,12 +1107,17 @@ def send_to_discord(df, prev_history, market_regime, trade_date, is_bull_market,
     list_sub, rot_sub = generate_mobile_list(df_sub, prev_history, trade_date)
     list_macro, rot_macro = generate_mobile_list(df_macro, prev_history, trade_date)
 
-    # 跨象限轉倉快訊最多顯示 12 條（轉強優先），為起漲突破提示預留充裕字元空間
+    # 跨象限轉倉快訊最多顯示 10 條（轉強優先），確保連超連結仍穩壓喺 4,096 字元內
+    max_rot_show = 10
     all_rotations_sorted = sorted(rot_core + rot_sub + rot_macro, key=lambda x: (x[0], x[1]))
     rotation_lines = [item[2] for item in all_rotations_sorted]
     if rotation_lines:
-        shown_lines = rotation_lines[:12]
-        extra_note = f"\n-# ...另外尚有 {len(rotation_lines) - 12} 檔跨象限變動" if len(rotation_lines) > 12 else ""
+        shown_lines = rotation_lines[:max_rot_show]
+        extra_note = (
+            f"\n-# ...另外尚有 {len(rotation_lines) - max_rot_show} 檔跨象限變動"
+            if len(rotation_lines) > max_rot_show
+            else ""
+        )
         rotation_section = "### 🔄 跨象限轉倉快訊（轉強優先）\n" + "\n".join(shown_lines) + extra_note
     else:
         rotation_section = "### 🔄 跨象限轉倉快訊\n-# 今日暫無板塊突破緩衝區發生轉倉"
@@ -1066,8 +1137,7 @@ def send_to_discord(df, prev_history, market_regime, trade_date, is_bull_market,
     system_legend_section = build_system_legend()
     current_time_iso = datetime.now(timezone.utc).isoformat()
 
-    # 防呆截斷保護，確保單張 Embed 永遠唔會觸及 Discord 4,096 字元上限
-    summary_desc = (
+    summary_desc = safe_truncate_lines(
         f"{market_regime}\n\n"
         f"{spy_benchmark_section}\n\n"
         f"{market_breadth_summary}\n\n"
@@ -1075,12 +1145,9 @@ def send_to_discord(df, prev_history, market_regime, trade_date, is_bull_market,
         f"{rotation_section}\n\n"
         f"{top_leading_section}"
     )
-    if len(summary_desc) > 4050:
-        summary_desc = summary_desc[:4030] + "\n-# ...(內容過長已截斷)"
-
-    macro_desc = f"{list_macro}\n\n{system_legend_section}"
-    if len(macro_desc) > 4050:
-        macro_desc = macro_desc[:4030] + "\n-# ...(內容過長已截斷)"
+    core_desc = safe_truncate_lines(list_core)
+    sub_desc = safe_truncate_lines(list_sub)
+    macro_desc = safe_truncate_lines(f"{list_macro}\n\n{system_legend_section}")
 
     embeds = [
         (
@@ -1095,7 +1162,7 @@ def send_to_discord(df, prev_history, market_regime, trade_date, is_bull_market,
             "Embed 2/4 核心板塊",
             {
                 "title": f"📊 [2/4] 核心板塊與權重行業 ({len(df_core)} 檔)",
-                "description": list_core,
+                "description": core_desc,
                 "color": 3066993
             }
         ),
@@ -1103,7 +1170,7 @@ def send_to_discord(df, prev_history, market_regime, trade_date, is_bull_market,
             "Embed 3/4 前沿科技賽道",
             {
                 "title": f"🚀 [3/4] 前沿科技與細分賽道 ({len(df_sub)} 檔)",
-                "description": list_sub,
+                "description": sub_desc,
                 "color": 3447003
             }
         ),
