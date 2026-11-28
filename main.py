@@ -142,10 +142,10 @@ QUADRANT_ZH = {
 
 
 # ==========================================
-# 共用工具：TradingView 超連結與安全按行截斷
+# 共用工具：TradingView 原價／對SPY 雙超連結與安全按行截斷
 # ==========================================
 def tv_link(ticker, label=None, bold=True):
-    """生成 Discord 可點擊嘅 TradingView 圖表超連結"""
+    """生成 Discord 可點擊嘅 TradingView K 線圖超連結（英文代號專用）"""
     tv_sym = TV_SYMBOL_MAP.get(ticker, ticker)
     encoded_sym = quote(tv_sym, safe="")
     base = (
@@ -154,6 +154,21 @@ def tv_link(ticker, label=None, bold=True):
         else f"https://www.tradingview.com/chart/?symbol={encoded_sym}"
     )
     text = label if label is not None else ticker
+    display = f"**{text}**" if bold else text
+    return f"[{display}]({base})"
+
+
+def tv_rs_link(ticker, bench=BENCHMARK, label=None, bold=False):
+    """生成 TradingView「板塊/SPY」相對強弱走勢圖超連結（中文板塊名專用）"""
+    tv_sym = TV_SYMBOL_MAP.get(ticker, ticker)
+    tv_bench = TV_SYMBOL_MAP.get(bench, bench)
+    encoded_pair = quote(f"{tv_sym}/{tv_bench}", safe="")
+    base = (
+        f"https://www.tradingview.com/chart/{TV_LAYOUT_ID}/?symbol={encoded_pair}"
+        if TV_LAYOUT_ID
+        else f"https://www.tradingview.com/chart/?symbol={encoded_pair}"
+    )
+    text = label if label is not None else f"{ticker}/{bench}"
     display = f"**{text}**" if bold else text
     return f"[{display}]({base})"
 
@@ -673,7 +688,7 @@ def calculate_rrg_and_rs(prev_history):
             rs_streak_delta = int(rating_vals[-1] - rating_vals[streak_start_idx]) if rs_up_streak > 0 else 0
             rs_trail = "➔".join(f"{int(v):02d}" for v in rating_vals[-4:]) if len(rating_vals) >= 4 else ""
 
-            # 14 日 Wilder ATR 動態止損參考位（內部需用收市價計算，但唔顯示現價）
+            # 14 日 Wilder ATR 動態止損參考位（內部用收市價計算，報告唔顯示現價）
             close_s = data[t]
             high_s = high_df[t]
             low_s = low_df[t]
@@ -781,9 +796,10 @@ def calculate_rrg_and_rs(prev_history):
         else:
             rsp_vs_spy = "持平"
 
+        rsp_vs_link = tv_rs_link(EQUAL_WEIGHT_BENCHMARK, label=f"{rsp_vs_spy} SPY", bold=False)
         rsp_line = (
             f"{rsp_sma_emoji} {rsp_tag} `RS {rsp_rs_rating:02d}` · {rsp_sma_text}\n"
-            f"-#  {rsp_quad_emoji}{rsp_quad_zh}({rsp_ratio_z:+.1f}σ) · {rsp_vs_spy} SPY (等權平均參考)"
+            f"-#  {rsp_quad_emoji}{rsp_quad_zh}({rsp_ratio_z:+.1f}σ) · {rsp_vs_link} (等權平均參考)"
         )
         rsp_info = {
             "rs_rating": rsp_rs_rating,
@@ -809,7 +825,7 @@ def calculate_rrg_and_rs(prev_history):
 
 
 # ==========================================
-# 4. 手機兩行細字清晰卡片排版、最尾圖示說明與 Discord 四張獨立 Embed 發送
+# 4. 手機 2 行緊湊卡片（中文名連對SPY圖）與 Discord 四張獨立 Embed 發送
 # ==========================================
 def format_rank_change(current_rank, prev_rank):
     if prev_rank is None:
@@ -824,14 +840,16 @@ def format_rank_change(current_rank, prev_rank):
 
 
 def generate_mobile_list(sub_df, prev_history, trade_date):
-    """生成手機直向專用三層清晰卡片清單（無現價、無配倉、點擊代號彈去 TradingView）"""
+    """生成手機直向緊湊 2 行清單：粗體代號開 K 線、中文名開對 SPY 圖；⭐轉倉／🔥起漲才展開額外細字"""
     lines = []
     rotations = []
 
     for _, row in sub_df.iterrows():
         rank = int(row['global_rank'])
         ticker = row['ticker']
+        name = row['name']
         ticker_link = tv_link(ticker)
+        name_rs_link = tv_rs_link(ticker, label=name, bold=False)
 
         item_hist = prev_history.get(ticker, {})
         all_records = item_hist.get('records', [])
@@ -844,7 +862,6 @@ def generate_mobile_list(sub_df, prev_history, trade_date):
 
         change_str = format_rank_change(rank, prev_rank)
 
-        name = row['name']
         emoji = row['quad_emoji']
         quad = row['quadrant']
         quad_zh = QUADRANT_ZH.get(quad, quad)
@@ -882,6 +899,8 @@ def generate_mobile_list(sub_df, prev_history, trade_date):
             quality_str = "橫盤"
 
         has_rotated = False
+        prev_emoji = ""
+        prev_quad_zh = ""
         if prev_quad and prev_quad != quad:
             has_rotated = True
             prev_emoji = get_quadrant_emoji(prev_quad)
@@ -890,35 +909,52 @@ def generate_mobile_list(sub_df, prev_history, trade_date):
             rotations.append((
                 priority,
                 rank,
-                f"▸ **#{rank:02d}** {ticker_link} {name} `RS {int(row['rs_rating']):02d}`\n"
+                f"▸ **#{rank:02d}** {ticker_link} {name_rs_link} `RS {int(row['rs_rating']):02d}`\n"
                 f"-#  {prev_emoji}{prev_quad_zh} ➔ {emoji}{quad_zh} (趨勢 {ratio_z:+.1f}σ / 動能 {mom_z:+.1f}σ)"
             ))
 
-        if has_rotated:
-            quad_tag = f"{quad_zh}⭐"
-        elif held_by_deadband:
-            quad_tag = f"{quad_zh}🛡️"
-        else:
-            quad_tag = quad_zh
-
+        quad_tag = f"{quad_zh}🛡️" if (not has_rotated and held_by_deadband) else quad_zh
         rs_badge = f"RS {int(row['rs_rating']):02d}"
         is_streak = bool(row.get('is_rs_breakout', False))
-        streak_icon = " 🔥" if is_streak else ""
+        is_thermo = ticker in THERMOMETER_ONLY_TICKERS
 
-        # 第一副行：趨勢象限、持續狀態與起漲突破標記
-        sub1_parts = [f"{quad_tag}({ratio_z:+.1f}σ)", quality_str]
+        # 主行尾端集中顯示特別標記（溫度計 🌡️、剛轉倉 ⭐、起漲突破 🔥）
+        tail_icons = ""
+        if is_thermo:
+            tail_icons += " 🌡️"
+        if has_rotated:
+            tail_icons += " ⭐"
         if is_streak:
-            sub1_parts.append(f"🔥剛穿{RS_STREAK_MIN_RATING}(連升{rs_up_streak}日)")
+            tail_icons += " 🔥"
 
-        # 第二副行：5日均名、年化波動率與宏觀溫度計標記
-        sub2_parts = [f"5日均名 {avg_rank_5d:.1f}", f"年波 {row['ann_vol_20d']:.0f}%"]
-        if ticker in THERMOMETER_ONLY_TICKERS:
-            sub2_parts.append("🌡️宏觀溫度計")
+        # 副行移走「對SPY」連結後有充裕空間，還原「 · 」清楚分隔且絕不折行
+        sub_parts = [
+            f"{quad_tag}({ratio_z:+.1f}σ)",
+            quality_str,
+            f"5日均{avg_rank_5d:.1f}",
+            f"年波{row['ann_vol_20d']:.0f}%"
+        ]
 
-        line_main = f"{emoji} **#{rank:02d}** {ticker_link} {name} `{rs_badge}` {change_str}{streak_icon}"
-        line_sub_1 = "-#  " + " · ".join(sub1_parts)
-        line_sub_2 = "-#  " + " · ".join(sub2_parts)
-        lines.append(f"{line_main}\n{line_sub_1}\n{line_sub_2}")
+        line_main = f"{emoji} **#{rank:02d}** {ticker_link} {name_rs_link} `{rs_badge}` {change_str}{tail_icons}"
+        line_sub = "-# " + " · ".join(sub_parts)
+        item_lines = [line_main, line_sub]
+
+        # 條件展開 1：當日剛跨象限轉倉，寫明方向與即時動能
+        if has_rotated:
+            item_lines.append(
+                f"-# ⭐轉倉 · {prev_emoji}{prev_quad_zh}➔{emoji}{quad_zh} · 動能{mom_z:+.1f}σ"
+            )
+
+        # 條件展開 2：當日剛觸發起漲突破，寫明連升日數與近 4 日 RS 軌跡
+        if is_streak:
+            rs_streak_delta = int(row.get('rs_streak_delta', 0))
+            rs_trail = str(row.get('rs_trail', ''))
+            trail_part = f" · 近4日 {rs_trail}" if rs_trail else ""
+            item_lines.append(
+                f"-# 🔥剛穿{RS_STREAK_MIN_RATING} · 連升{rs_up_streak}日(+{rs_streak_delta}){trail_part}"
+            )
+
+        lines.append("\n".join(item_lines))
 
     return "\n".join(lines), rotations
 
@@ -937,14 +973,15 @@ def build_rs_streak_summary(df):
 
     streak_df = streak_df.sort_values(by=['global_rank'], ascending=[True])
 
-    max_show = 8
+    max_show = 6
     lines = []
     for _, row in streak_df.head(max_show).iterrows():
         quad_zh = QUADRANT_ZH.get(row['quadrant'], row['quadrant'])
         thermo_tag = " · 🌡️溫度計" if row['ticker'] in THERMOMETER_ONLY_TICKERS else ""
         t_link = tv_link(row['ticker'])
+        n_link = tv_rs_link(row['ticker'], label=row['name'], bold=False)
         lines.append(
-            f"🔥 **#{int(row['global_rank']):02d}** {t_link} {row['name']} "
+            f"🔥 **#{int(row['global_rank']):02d}** {t_link} {n_link} "
             f"`RS {int(row['rs_rating']):02d}` (連升{int(row['rs_up_streak'])}日 `+{int(row['rs_streak_delta'])}`)\n"
             f"-#  {row['quad_emoji']}{quad_zh}({float(row['ratio_z']):+.1f}σ) · 近4日 {row['rs_trail']}{thermo_tag}"
         )
@@ -1025,7 +1062,7 @@ def build_top_leading_summary(df, is_bull_market):
 
     if not macro_leading.empty:
         macro_tags = [
-            f"{tv_link(row['ticker'], bold=False)}({row['name']} RS {int(row['rs_rating']):02d})"
+            f"{tv_link(row['ticker'], bold=False)}({tv_rs_link(row['ticker'], label=row['name'], bold=False)} RS {int(row['rs_rating']):02d})"
             for _, row in macro_leading.iterrows()
         ]
         macro_note = f"\n-# 🌡️ 領先宏觀溫度計：{' · '.join(macro_tags)}（不列作股票強勢榜）"
@@ -1040,8 +1077,9 @@ def build_top_leading_summary(df, is_bull_market):
     lines = []
     for _, row in equity_leading.iterrows():
         t_link = tv_link(row['ticker'])
+        n_link = tv_rs_link(row['ticker'], label=row['name'], bold=False)
         lines.append(
-            f"🟢 **#{int(row['global_rank']):02d}** {t_link} {row['name']} "
+            f"🟢 **#{int(row['global_rank']):02d}** {t_link} {n_link} "
             f"`RS {int(row['rs_rating']):02d}` · 強{row['ratio_z']:+.1f}σ\n"
             f"-#  {ATR_MULTIPLIER:g}xATR止損 ${row['atr_stop_price']:.2f} (-{row['atr_stop_pct']:.1f}%) · 年波 {row['ann_vol_20d']:.0f}%"
         )
@@ -1053,10 +1091,9 @@ def build_top_leading_summary(df, is_bull_market):
 
 
 def build_system_legend():
-    """於最後一張 Embed 底部附上完整系統圖示與指標說明（手機直向細字不折行）"""
+    """系統圖示與指標說明（放於 Embed 4/4 獨立 field，總長低於 1,024 上限且避開 description 上限）"""
     return (
-        "### 📖 系統圖示與指標說明\n"
-        "-# 💡 點擊藍色標的代號即可直接彈去 TradingView 圖表\n"
+        "-# 💡 撳英文代號開 K 線｜撳中文名開「對SPY」強弱圖\n"
         "-# **【RRG 四象限】**\n"
         "-# 🟢 領先(強勢主升) · 🔵 改善(築底反轉)\n"
         "-# 🟡 轉弱(高位減速) · 🔴 落後(弱勢迴避)\n"
@@ -1069,7 +1106,7 @@ def build_system_legend():
         "-# **【核心指標】**\n"
         "-# • RS 01-99：60 檔強弱評分（高於 SPY 算跑贏）\n"
         "-# • (±σ)：相對 SPY 趨勢強度（正數越大越強）\n"
-        "-# • 5日均名：近 5 日平均排名（數字越細越強）\n"
+        "-# • 5日均：近 5 日平均排名（數字越細越強）\n"
         "-# • 年波：20 日年化波動率（越高升跌越劇烈）\n"
         f"-# • {ATR_MULTIPLIER:g}xATR 止損：{ATR_PERIOD} 日波幅動態防守參考位\n"
         "-# • DXY / US10Y：🟢偏軟鬆綁 · 🟠偏強 · 🔴壓估值"
@@ -1107,14 +1144,14 @@ def send_to_discord(df, prev_history, market_regime, trade_date, is_bull_market,
     list_sub, rot_sub = generate_mobile_list(df_sub, prev_history, trade_date)
     list_macro, rot_macro = generate_mobile_list(df_macro, prev_history, trade_date)
 
-    # 跨象限轉倉快訊最多顯示 10 條（轉強優先），確保連超連結仍穩壓喺 4,096 字元內
-    max_rot_show = 10
+    # 跨象限轉倉快訊最多顯示 8 條（轉強優先），確保雙超連結下仍穩壓喺 4,096 字元內
+    max_rot_show = 8
     all_rotations_sorted = sorted(rot_core + rot_sub + rot_macro, key=lambda x: (x[0], x[1]))
     rotation_lines = [item[2] for item in all_rotations_sorted]
     if rotation_lines:
         shown_lines = rotation_lines[:max_rot_show]
         extra_note = (
-            f"\n-# ...另外尚有 {len(rotation_lines) - max_rot_show} 檔跨象限變動"
+            f"\n-# ...另外尚有 {len(rotation_lines) - max_rot_show} 檔跨象限變動（明細見下方 ⭐ 標記）"
             if len(rotation_lines) > max_rot_show
             else ""
         )
@@ -1147,7 +1184,7 @@ def send_to_discord(df, prev_history, market_regime, trade_date, is_bull_market,
     )
     core_desc = safe_truncate_lines(list_core)
     sub_desc = safe_truncate_lines(list_sub)
-    macro_desc = safe_truncate_lines(f"{list_macro}\n\n{system_legend_section}")
+    macro_desc = safe_truncate_lines(list_macro)
 
     embeds = [
         (
@@ -1179,6 +1216,13 @@ def send_to_discord(df, prev_history, market_regime, trade_date, is_bull_market,
             {
                 "title": f"🌍 [4/4] 大宗資源與宏觀輪動 ({len(df_macro)} 檔)",
                 "description": macro_desc,
+                "fields": [
+                    {
+                        "name": "📖 系統圖示與指標說明",
+                        "value": system_legend_section,
+                        "inline": False
+                    }
+                ],
                 "color": 15844367,
                 "footer": {
                     "text": f"美股數據日：{trade_date} • EMA標準化RRG (±{RRG_DEADBAND_SIGMA:.2f}σ緩衝) • 🔥連升{RS_STREAK_DAYS}日穿{RS_STREAK_MIN_RATING}"
