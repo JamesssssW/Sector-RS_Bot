@@ -2,14 +2,13 @@ name: Daily Sector RS Ranking
 
 on:
   schedule:
-    # 1. 美股盤中 + 收市定稿 #1（冬夏令聯集：涵蓋 13:30 至 21:30 UTC，由下方紐約時區閘門自動過濾）
-    - cron: '30 13-21 * * 1-5'
+    # 1. 美股開市(09:30)、午盤(11:30)、尾盤(15:30)、收市定稿(16:30) 之冬夏令聯集
+    - cron: '30 13,14,15,16,19,20,21 * * 1-5'
 
-    # 2. 收市後定稿 #2（固定港澳時間 18:00，對應美股週一至五收市，全年不受冬夏令影響）
-    #    ※ 如週六不想收、想改為週一至五 18:00 出，將 2-6 改為 1-5 即可
-    - cron: '0 10 * * 2-6'
+    # 2. 傍晚覆盤報告（固定港澳時間 星期一至五 18:00，全年不受冬夏令影響）
+    - cron: '0 10 * * 1-5'
 
-  workflow_dispatch: # 手動觸發測試時會自動跳過時區閘門，即刻執行
+  workflow_dispatch: # 手動觸發測試時自動跳過時區閘門，即刻執行
 
 permissions:
   contents: write
@@ -23,7 +22,7 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      # 第一步：用系統內置 Python 3 做紐約時區檢查（非目標時段 2 秒內結束，唔浪費安裝套件時間）
+      # 第一步：用系統內置 Python 3 做紐約時區與指定時段檢查（非目標時段 2 秒內靜默略過）
       - name: Check NY Timezone Gate (Auto DST)
         id: time_gate
         env:
@@ -43,25 +42,38 @@ jobs:
           print(f"Event: {event_name} | Cron: {schedule}")
           print(f"NY Time: {ny_now.strftime('%Y-%m-%d %H:%M %Z')} | HKT: {hkt_now.strftime('%Y-%m-%d %H:%M %Z')}")
 
+          # 紐約目標時段（分鐘數, 標籤）：各自容忍 2 分鐘提前誤差與最多 54 分鐘排程延遲
+          TARGET_SLOTS = [
+              (9 * 60 + 30, "開市 (09:30 NY)"),
+              (11 * 60 + 30, "午盤 (11:30 NY)"),
+              (15 * 60 + 30, "尾盤 (15:30 NY)"),
+              (16 * 60 + 30, "收市定稿 #1 (16:30 NY)"),
+          ]
+
           should_run = False
           reason = ""
 
           if event_name != "schedule":
               should_run = True
               reason = "手動觸發，直接執行"
-          elif schedule == "0 10 * * 2-6":
+          elif schedule.startswith("0 10 "):
               should_run = True
-              reason = "固定港澳 18:00 收市覆盤報告（全年不受冬夏令影響）"
+              reason = "固定港澳 星期一至五 18:00 覆盤報告（全年不受冬夏令影響）"
           else:
-              # 覆蓋紐約時間 09:30 至 16:30（共 8 個半點），容忍最多 54 分鐘排程延遲
-              # 冬令 13:30 UTC (= 08:30 EST) 與夏令 21:30 UTC (= 17:30 EDT) 會被自動略過
               ny_minutes = ny_now.hour * 60 + ny_now.minute
-              if ny_now.weekday() < 5 and (9 * 60 + 25) <= ny_minutes < (17 * 60 + 25):
+              matched_slot = None
+              if ny_now.weekday() < 5:
+                  for slot_min, slot_label in TARGET_SLOTS:
+                      if (slot_min - 2) <= ny_minutes < (slot_min + 55):
+                          matched_slot = slot_label
+                          break
+
+              if matched_slot:
                   should_run = True
-                  reason = f"符合美股盤中及收市定稿視窗 ({ny_now.strftime('%H:%M %Z')})"
+                  reason = f"符合目標時段：{matched_slot} (實際執行 {ny_now.strftime('%H:%M %Z')})"
               else:
                   should_run = False
-                  reason = f"非當前時令執行時段 ({ny_now.strftime('%H:%M %Z')})，自動略過"
+                  reason = f"非當前時令目標時段 ({ny_now.strftime('%H:%M %Z')})，自動略過"
 
           print(f"Decision: should_run={should_run} | {reason}")
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
