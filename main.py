@@ -112,8 +112,14 @@ TV_SYMBOL_MAP = {
 TV_LAYOUT_ID = ""
 
 # ==========================================
-# 止損、溫度計排除、起漲突破提示與標準化 RRG 參數
+# RS 波段輪動平衡版（方案 B）、止損與標準化 RRG 參數
 # ==========================================
+RS_WEIGHT_1M = 0.25              # 21 個交易日（約 1 個月）
+RS_WEIGHT_3M = 0.35              # 63 個交易日（約 3 個月）
+RS_WEIGHT_6M = 0.25              # 126 個交易日（約 6 個月）
+RS_WEIGHT_12M = 0.15             # 252 個交易日（約 12 個月）
+RS_USE_VOL_ADJUST = False        # False = 純相對強弱（最貼合對 SPY 圖）；True = 除以 60 日波動率
+
 ATR_PERIOD = 14                  # ATR 計算週期（交易日）
 ATR_MULTIPLIER = 2.0             # 動態追蹤止損倍數
 
@@ -266,7 +272,7 @@ def save_current_history(df_result, trade_date):
 
 
 # ==========================================
-# 3. EMA 標準化 RRG、起漲突破邊緣偵測、宏觀儀表板與 ATR 計算
+# 3. EMA 標準化 RRG、波段平衡 RS、起漲突破偵測與宏觀儀表板
 # ==========================================
 def get_group_name(ticker):
     if ticker in CORE_SECTORS:
@@ -584,10 +590,11 @@ def build_dxy_tnx_metrics(raw_dxy_series, raw_tnx_series):
 
 
 def calculate_rrg_and_rs(prev_history):
-    print(f"正在下載全市場 {len(SECTORS)} 檔 ETF 及 SPY / RSP / VIX / VIX3M / DXY / US10Y 數據...")
+    print(f"正在下載全市場 {len(SECTORS)} 檔 ETF 及 SPY / RSP / VIX / VIX3M / DXY / US10Y 兩年數據...")
 
     try:
-        raw = yf.download(tickers, period='1y', progress=False, auto_adjust=True)
+        # 改用 2 年數據，確保 12 個月 (252 日) 回報率加近 15 日 RS 歷史軌跡完整無 NaN
+        raw = yf.download(tickers, period='2y', progress=False, auto_adjust=True)
         if isinstance(raw.columns, pd.MultiIndex):
             data = raw['Close']
             high_df = raw['High']
@@ -627,21 +634,41 @@ def calculate_rrg_and_rs(prev_history):
     spy_latest = spy_series.iloc[-1]
     is_bull_market = bool(spy_latest >= spy_sma200)
 
-    # 2. 向量化計算多週期相對回報率、20 日波動率及近 15 日 IBD 1–99 RS 歷史軌跡
+    # 2. 方案 B：波段輪動平衡版 RS（1M 25% + 3M 35% + 6M 25% + 12M 15%）
     daily_returns = data.pct_change(1, fill_method=None)
-    ret_5d_df = data.pct_change(5, fill_method=None)
-    ret_2w_df = data.pct_change(10, fill_method=None)
     ret_1m_df = data.pct_change(21, fill_method=None)
+    ret_3m_df = data.pct_change(63, fill_method=None)
+    ret_6m_df = data.pct_change(126, fill_method=None)
+    ret_12m_df = data.pct_change(252, fill_method=None)
+
     vol_20d_daily_df = (daily_returns.rolling(window=20).std() * 100.0).fillna(1.0).clip(lower=0.2)
+    vol_60d_daily_df = (daily_returns.rolling(window=60, min_periods=20).std() * 100.0).fillna(1.0).clip(lower=0.2)
 
     sector_cols = [t for t in SECTORS.keys() if t in data.columns]
-    e1d_df = daily_returns[sector_cols].sub(daily_returns[BENCHMARK], axis=0).fillna(0.0) * 100.0
-    e5d_df = ret_5d_df[sector_cols].sub(ret_5d_df[BENCHMARK], axis=0).fillna(0.0) * 100.0
-    e2w_df = ret_2w_df[sector_cols].sub(ret_2w_df[BENCHMARK], axis=0).fillna(0.0) * 100.0
-    e1m_df = ret_1m_df[sector_cols].sub(ret_1m_df[BENCHMARK], axis=0).fillna(0.0) * 100.0
+    e1m_df = ret_1m_df[sector_cols].sub(ret_1m_df[BENCHMARK], axis=0) * 100.0
+    e3m_df = ret_3m_df[sector_cols].sub(ret_3m_df[BENCHMARK], axis=0) * 100.0
+    e6m_df = ret_6m_df[sector_cols].sub(ret_6m_df[BENCHMARK], axis=0) * 100.0
+    e12m_df = ret_12m_df[sector_cols].sub(ret_12m_df[BENCHMARK], axis=0) * 100.0
 
-    weighted_df = (e1d_df * 0.10) + (e5d_df * 0.30) + (e2w_df * 0.30) + (e1m_df * 0.30)
-    rs_score_hist_df = weighted_df / vol_20d_daily_df[sector_cols]
+    # 動態權重歸一化：新上市未滿 252 日嘅 ETF 自動按有效週期加權，唔會跌分或出 NaN
+    w1 = e1m_df.notna().astype(float) * RS_WEIGHT_1M
+    w3 = e3m_df.notna().astype(float) * RS_WEIGHT_3M
+    w6 = e6m_df.notna().astype(float) * RS_WEIGHT_6M
+    w12 = e12m_df.notna().astype(float) * RS_WEIGHT_12M
+    w_sum = (w1 + w3 + w6 + w12).replace(0.0, np.nan)
+
+    weighted_df = (
+        (e1m_df.fillna(0.0) * w1)
+        + (e3m_df.fillna(0.0) * w3)
+        + (e6m_df.fillna(0.0) * w6)
+        + (e12m_df.fillna(0.0) * w12)
+    ) / w_sum
+    weighted_df = weighted_df.fillna(0.0)
+
+    if RS_USE_VOL_ADJUST:
+        rs_score_hist_df = weighted_df / vol_60d_daily_df[sector_cols]
+    else:
+        rs_score_hist_df = weighted_df
 
     # 逐日橫向轉換為 1–99 IBD RS 評分，即時追蹤連續上升日數與單次起漲突破
     recent_scores = rs_score_hist_df.tail(15)
@@ -652,16 +679,7 @@ def calculate_rrg_and_rs(prev_history):
     else:
         rs_rating_hist_df = pd.DataFrame(99, index=recent_scores.index, columns=sector_cols)
 
-    ret_1d = daily_returns.iloc[-1]
-    ret_5d = ret_5d_df.iloc[-1]
-    ret_2w = ret_2w_df.iloc[-1]
-    ret_1m = ret_1m_df.iloc[-1]
     vol_20d_daily = vol_20d_daily_df.iloc[-1]
-
-    spy_1d = ret_1d[BENCHMARK]
-    spy_5d = ret_5d[BENCHMARK]
-    spy_2w = ret_2w[BENCHMARK]
-    spy_1m = ret_1m[BENCHMARK]
 
     results = []
     for t, name in SECTORS.items():
@@ -769,18 +787,34 @@ def calculate_rrg_and_rs(prev_history):
             rsp_sma_emoji = "⚪"
             rsp_sma_text = "SMA200不足"
 
-        rsp_e1d = float((ret_1d[EQUAL_WEIGHT_BENCHMARK] - spy_1d) * 100) if pd.notna(ret_1d[EQUAL_WEIGHT_BENCHMARK]) else 0.0
-        rsp_e5d = float((ret_5d[EQUAL_WEIGHT_BENCHMARK] - spy_5d) * 100) if pd.notna(ret_5d[EQUAL_WEIGHT_BENCHMARK]) else 0.0
-        rsp_e2w = float((ret_2w[EQUAL_WEIGHT_BENCHMARK] - spy_2w) * 100) if pd.notna(ret_2w[EQUAL_WEIGHT_BENCHMARK]) else 0.0
-        rsp_e1m = float((ret_1m[EQUAL_WEIGHT_BENCHMARK] - spy_1m) * 100) if pd.notna(ret_1m[EQUAL_WEIGHT_BENCHMARK]) else 0.0
+        # RSP 同步使用完全相同嘅 1M / 3M / 6M / 12M 方案 B 權重
+        rsp_periods = [
+            (ret_1m_df, RS_WEIGHT_1M),
+            (ret_3m_df, RS_WEIGHT_3M),
+            (ret_6m_df, RS_WEIGHT_6M),
+            (ret_12m_df, RS_WEIGHT_12M),
+        ]
+        rsp_num = 0.0
+        rsp_den = 0.0
+        for ret_df, weight in rsp_periods:
+            val_rsp = ret_df[EQUAL_WEIGHT_BENCHMARK].iloc[-1]
+            val_spy = ret_df[BENCHMARK].iloc[-1]
+            if pd.notna(val_rsp) and pd.notna(val_spy):
+                rsp_num += float((val_rsp - val_spy) * 100.0) * weight
+                rsp_den += weight
 
-        rsp_weighted = (rsp_e1d * 0.10) + (rsp_e5d * 0.30) + (rsp_e2w * 0.30) + (rsp_e1m * 0.30)
-        rsp_raw_vol = (
-            float(vol_20d_daily[EQUAL_WEIGHT_BENCHMARK])
-            if EQUAL_WEIGHT_BENCHMARK in vol_20d_daily.index and pd.notna(vol_20d_daily[EQUAL_WEIGHT_BENCHMARK])
-            else 1.0
-        )
-        rsp_rs_score = rsp_weighted / max(rsp_raw_vol, 0.2)
+        rsp_weighted = (rsp_num / rsp_den) if rsp_den > 0 else 0.0
+        if RS_USE_VOL_ADJUST:
+            rsp_raw_vol = (
+                float(vol_60d_daily_df[EQUAL_WEIGHT_BENCHMARK].iloc[-1])
+                if EQUAL_WEIGHT_BENCHMARK in vol_60d_daily_df.columns
+                and pd.notna(vol_60d_daily_df[EQUAL_WEIGHT_BENCHMARK].iloc[-1])
+                else 1.0
+            )
+            rsp_rs_score = rsp_weighted / max(rsp_raw_vol, 0.2)
+        else:
+            rsp_rs_score = rsp_weighted
+
         rsp_rs_rating = calc_virtual_rs_rating(rsp_rs_score, df_rs['rs_score'])
 
         rsp_ratio_z, rsp_mom_z = calc_ema_standardized_rrg(rsp_series, spy_series)
@@ -927,7 +961,6 @@ def generate_mobile_list(sub_df, prev_history, trade_date):
         if is_streak:
             tail_icons += " 🔥"
 
-        # 副行移走「對SPY」連結後有充裕空間，還原「 · 」清楚分隔且絕不折行
         sub_parts = [
             f"{quad_tag}({ratio_z:+.1f}σ)",
             quality_str,
@@ -1104,7 +1137,7 @@ def build_system_legend():
         "-# ⚡ VIX 倒掛收斂或重返正價差（留意見底訊號）\n"
         "-# 🌡️ 宏觀溫度計：債券／貴金屬／BTC，僅供參考\n"
         "-# **【核心指標】**\n"
-        "-# • RS 01-99：60 檔強弱評分（高於 SPY 算跑贏）\n"
+        "-# • RS 01-99：1/3/6/12月綜合強弱（高於 SPY 算跑贏）\n"
         "-# • (±σ)：相對 SPY 趨勢強度（正數越大越強）\n"
         "-# • 5日均：近 5 日平均排名（數字越細越強）\n"
         "-# • 年波：20 日年化波動率（越高升跌越劇烈）\n"
@@ -1225,7 +1258,7 @@ def send_to_discord(df, prev_history, market_regime, trade_date, is_bull_market,
                 ],
                 "color": 15844367,
                 "footer": {
-                    "text": f"美股數據日：{trade_date} • EMA標準化RRG (±{RRG_DEADBAND_SIGMA:.2f}σ緩衝) • 🔥連升{RS_STREAK_DAYS}日穿{RS_STREAK_MIN_RATING}"
+                    "text": f"美股數據日：{trade_date} • 波段RS(1/3/6/12M) • EMA標準化RRG (±{RRG_DEADBAND_SIGMA:.2f}σ)"
                 },
                 "timestamp": current_time_iso
             }
