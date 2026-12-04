@@ -1,41 +1,4 @@
-name: Daily Sector RS Ranking
-
-on:
-  schedule:
-    # 1. 美股開市 (09:37 NY)
-    - cron: '37 13 * * 1-5' # 夏令 21:37 HKT
-    - cron: '37 14 * * 1-5' # 冬令 22:37 HKT
-
-    # 2. 美股午盤 (11:37 NY)
-    - cron: '37 15 * * 1-5' # 夏令 23:37 HKT
-    - cron: '37 16 * * 1-5' # 冬令 00:37 HKT
-
-    # 3. 美股尾盤 (15:37 NY) 與 夏令收市 (16:37 EDT)
-    - cron: '37 19 * * 1-5' # 夏令尾盤 03:37 HKT
-    - cron: '37 20 * * 1-5' # 冬令尾盤 04:37 HKT / 夏令收市定稿 #1 04:37 HKT
-
-    # 4. 冬令收市定稿 #1 (16:37 EST)
-    - cron: '37 21 * * 1-5' # 冬令收市定稿 #1 05:37 HKT
-
-    # 5. 傍晚覆盤報告（固定港澳時間 星期一至五 18:07，全年不受冬夏令影響）
-    - cron: '7 10 * * 1-5'
-
-  workflow_dispatch: # 手動觸發測試時自動跳過閘門，即刻執行
-
-permissions:
-  contents: write
-
-concurrency:
-  group: sector-rs-bot
-  cancel-in-progress: false
-
-jobs:
-  run-sector-rs:
-    runs-on: ubuntu-latest
-
-    steps:
-      # 第一步：按紐約當前冬/夏令直接核對觸發嘅 Cron（避開高峰並完全不受延遲影響）
-      - name: Check NY DST Gate
+- name: Check NY DST Gate
         id: time_gate
         env:
           EVENT_NAME: ${{ github.event_name }}
@@ -55,89 +18,44 @@ jobs:
           print(f"Event: {event_name} | Cron: {schedule}")
           print(f"NY Time: {ny_now.strftime('%Y-%m-%d %H:%M %Z')} (DST={is_dst}) | HKT: {hkt_now.strftime('%Y-%m-%d %H:%M %Z')}")
 
+          # 格式："Cron": ("Discord 標題短標籤", "日誌詳細說明")
           WINTER_SLOTS = {
-              "37 14 * * 1-5": "開市 (09:37 EST)",
-              "37 16 * * 1-5": "午盤 (11:37 EST)",
-              "37 20 * * 1-5": "尾盤 (15:37 EST)",
-              "37 21 * * 1-5": "收市定稿 #1 (16:37 EST)",
+              "37 14 * * 1-5": ("美股開市", "開市 (09:37 EST)"),
+              "37 16 * * 1-5": ("美股午盤", "午盤 (11:37 EST)"),
+              "37 20 * * 1-5": ("美股尾盤", "尾盤 (15:37 EST)"),
+              "37 21 * * 1-5": ("收市定稿", "收市定稿 #1 (16:37 EST)"),
           }
           SUMMER_SLOTS = {
-              "37 13 * * 1-5": "開市 (09:37 EDT)",
-              "37 15 * * 1-5": "午盤 (11:37 EDT)",
-              "37 19 * * 1-5": "尾盤 (15:37 EDT)",
-              "37 20 * * 1-5": "收市定稿 #1 (16:37 EDT)",
+              "37 13 * * 1-5": ("美股開市", "開市 (09:37 EDT)"),
+              "37 15 * * 1-5": ("美股午盤", "午盤 (11:37 EDT)"),
+              "37 19 * * 1-5": ("美股尾盤", "尾盤 (15:37 EDT)"),
+              "37 20 * * 1-5": ("收市定稿", "收市定稿 #1 (16:37 EDT)"),
           }
 
           should_run = False
+          session_label = ""
           reason = ""
 
           if event_name != "schedule":
               should_run = True
+              session_label = "手動測試"
               reason = "手動觸發，直接執行"
           elif schedule.startswith("7 10 "):
               should_run = True
+              session_label = "18:07 覆盤"
               reason = "固定港澳 星期一至五 18:07 覆盤報告（全年不受冬夏令影響）"
           else:
               active_slots = SUMMER_SLOTS if is_dst else WINTER_SLOTS
               if schedule in active_slots:
                   should_run = True
-                  reason = f"符合當前時令目標時段：{active_slots[schedule]}"
+                  session_label, slot_desc = active_slots[schedule]
+                  reason = f"符合當前時令目標時段：{slot_desc}"
               else:
                   should_run = False
                   reason = f"非當前時令排程 (DST={is_dst}, cron={schedule})，自動略過"
 
-          print(f"Decision: should_run={should_run} | {reason}")
+          print(f"Decision: should_run={should_run} | Label={session_label} | {reason}")
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
               f.write(f"should_run={'true' if should_run else 'false'}\n")
+              f.write(f"session_label={session_label}\n")
           EOF
-
-      - name: Checkout Repository
-        if: steps.time_gate.outputs.should_run == 'true'
-        uses: actions/checkout@v4
-
-      - name: Set up Python 3.10
-        if: steps.time_gate.outputs.should_run == 'true'
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.10'
-          cache: 'pip'
-
-      - name: Install Dependencies
-        if: steps.time_gate.outputs.should_run == 'true'
-        run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt
-
-      - name: Run Sector RS Analysis
-        if: steps.time_gate.outputs.should_run == 'true'
-        env:
-          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
-        run: python main.py
-
-      - name: Commit and Push history.json
-        if: steps.time_gate.outputs.should_run == 'true'
-        run: |
-          git config --local user.name "github-actions[bot]"
-          git config --local user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          if [ -f history.json ]; then
-            git add history.json
-            if ! git diff --cached --quiet; then
-              git commit -m "chore: update sector RS history [skip ci]"
-              git pull --rebase origin "${GITHUB_REF_NAME}"
-              git push origin "HEAD:${GITHUB_REF_NAME}"
-            else
-              echo "history.json 無變動，略過提交。"
-            fi
-          fi
-
-      - name: Notify Discord on Failure
-        if: failure()
-        env:
-          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
-        run: |
-          if [ -n "$DISCORD_WEBHOOK_URL" ]; then
-            curl -H "Content-Type: application/json" \
-                 -X POST \
-                 -d "{\"content\": \"🚨 **Sector-RS_Bot 排程執行失敗**\\n工作流程：\`${GITHUB_WORKFLOW}\`\\n請檢查 GitHub Actions 日誌：${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}\"}" \
-                 "$DISCORD_WEBHOOK_URL"
-          fi
