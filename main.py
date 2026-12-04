@@ -1279,6 +1279,14 @@ def send_to_discord(df, prev_history, market_regime, trade_date, is_bull_market,
     sub_desc, sub_fields = pack_cards_into_embed(cards_sub)
     macro_desc, macro_fields = pack_cards_into_embed(cards_macro)
 
+    session_label = os.environ.get('SESSION_LABEL', '').strip()
+    summary_title = (
+        f"🧭 [1/4] {session_label}｜全市場 {len(df)} 檔輪動總結"
+        if session_label
+        else f"🧭 [1/4] 全市場 {len(df)} 檔輪動總結｜大局與強勢榜"
+    )
+    footer_prefix = f"{session_label} • " if session_label else ""
+
     embed_core = {
         "title": f"📊 [2/4] 核心板塊與權重行業 ({len(df_core)} 檔)",
         "description": core_desc,
@@ -1307,7 +1315,7 @@ def send_to_discord(df, prev_history, market_regime, trade_date, is_bull_market,
         ],
         "color": 15844367,
         "footer": {
-            "text": f"美股數據日：{trade_date} • 波段RS(1/3/6/12M) • EMA標準化RRG (±{RRG_DEADBAND_SIGMA:.2f}σ)"
+            "text": f"{footer_prefix}美股數據日：{trade_date} • 波段RS(1/3/6/12M) • EMA標準化RRG (±{RRG_DEADBAND_SIGMA:.2f}σ)"
         },
         "timestamp": current_time_iso
     }
@@ -1316,7 +1324,7 @@ def send_to_discord(df, prev_history, market_regime, trade_date, is_bull_market,
         (
             "Embed 1/4 全市場總覽看板",
             {
-                "title": f"🧭 [1/4] 全市場 {len(df)} 檔輪動總結｜大局與強勢榜",
+                "title": summary_title,
                 "description": summary_desc,
                 "color": 5793266
             }
