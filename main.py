@@ -102,11 +102,11 @@ tickers = list(SECTORS.keys()) + [
     TNX_TICKER
 ]
 
-# 富途牛牛網址對照表（Yahoo 特殊宏觀代號轉成富途牛牛香港版頁面）
+# 富途牛牛網址對照表（Yahoo 特殊宏觀代號轉成富途牛牛對應頁面）
 FUTU_URL_MAP = {
-    '^VIX': 'https://www.futunn.com/hk/index/.VIX-US',
-    'DX-Y.NYB': 'https://www.futunn.com/hk/currency/USDINDEX-FX',
-    '^TNX': 'https://www.futunn.com/hk/stock/US10Y-BD'
+    '^VIX': 'https://www.futunn.com/index/.VIX-US',
+    'DX-Y.NYB': 'https://www.futunn.com/currency/USDINDEX-FX',
+    '^TNX': 'https://www.futunn.com/stock/US10Y-BD'
 }
 
 # TradingView 代號對照表（比率圖與「對SPY」強弱圖專用）
@@ -167,7 +167,7 @@ def futu_link(ticker, label=None, bold=True):
         base = FUTU_URL_MAP[ticker]
     else:
         encoded_sym = quote(ticker, safe="")
-        base = f"https://www.futunn.com/hk/etfs/{encoded_sym}-US"
+        base = f"https://www.futunn.com/etfs/{encoded_sym}-US"
     text = label if label is not None else ticker
     display = f"**{text}**" if bold else text
     return f"[{display}]({base})"
