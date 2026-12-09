@@ -167,7 +167,7 @@ def futu_link(ticker, label=None, bold=True):
         base = FUTU_URL_MAP[ticker]
     else:
         encoded_sym = quote(ticker, safe="")
-        base = f"https://www.futunn.com/etfs/{encoded_sym}-US"
+        base = f"https://www.futunn.com/stock/{encoded_sym}-US"
     text = label if label is not None else ticker
     display = f"**{text}**" if bold else text
     return f"[{display}]({base})"
