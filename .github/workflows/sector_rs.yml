@@ -1,26 +1,21 @@
 name: Daily Sector RS Ranking
 
 on:
-  schedule:
-    # 1. 美股開市 (09:37 NY)
-    - cron: '37 13 * * 1-5' # 夏令 21:37 HKT
-    - cron: '37 14 * * 1-5' # 冬令 22:37 HKT
-
-    # 2. 美股午盤 (11:37 NY)
-    - cron: '37 15 * * 1-5' # 夏令 23:37 HKT
-    - cron: '37 16 * * 1-5' # 冬令 00:37 HKT
-
-    # 3. 美股尾盤 (15:37 NY) 與 夏令收市 (16:37 EDT)
-    - cron: '37 19 * * 1-5' # 夏令尾盤 03:37 HKT
-    - cron: '37 20 * * 1-5' # 冬令尾盤 04:37 HKT / 夏令收市定稿 #1 04:37 HKT
-
-    # 4. 冬令收市定稿 #1 (16:37 EST)
-    - cron: '37 21 * * 1-5' # 冬令收市定稿 #1 05:37 HKT
-
-    # 5. 傍晚覆盤報告（固定港澳時間 星期一至五 18:07，全年不受冬夏令影響）
-    - cron: '7 10 * * 1-5'
-
-  workflow_dispatch: # 手動觸發測試時自動跳過閘門，即刻執行
+  workflow_dispatch:
+    inputs:
+      session_label:
+        description: '報告時段標籤（預設「手動測試」；選「自動判斷」會依當前紐約／香港時間自動推斷）'
+        required: false
+        type: choice
+        default: '手動測試'
+        options:
+          - '手動測試'
+          - '自動判斷'
+          - '18:07 覆盤'
+          - '美股開市'
+          - '美股午盤'
+          - '美股尾盤'
+          - '收市定稿'
 
 permissions:
   contents: write
@@ -34,95 +29,80 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      # 第一步：按紐約當前冬/夏令直接核對觸發嘅 Cron，並輸出時段標籤俾 main.py
-      - name: Check NY DST Gate
-        id: time_gate
+      # 第一步：解析執行時段標籤（支援 Cloudflare Worker 傳入或手動執行時自動判斷）
+      - name: Resolve Session Label
+        id: session
         env:
-          EVENT_NAME: ${{ github.event_name }}
-          EVENT_SCHEDULE: ${{ github.event.schedule }}
+          INPUT_LABEL: ${{ inputs.session_label }}
         run: |
           python3 - << 'EOF'
           import os
           from datetime import datetime
           from zoneinfo import ZoneInfo
 
-          event_name = os.environ.get("EVENT_NAME", "").strip()
-          schedule = os.environ.get("EVENT_SCHEDULE", "").strip()
+          input_label = os.environ.get("INPUT_LABEL", "").strip()
           ny_now = datetime.now(ZoneInfo("America/New_York"))
           hkt_now = datetime.now(ZoneInfo("Asia/Hong_Kong"))
           is_dst = bool(ny_now.dst())
 
-          print(f"Event: {event_name} | Cron: {schedule}")
+          print(f"Input Label: '{input_label}'")
           print(f"NY Time: {ny_now.strftime('%Y-%m-%d %H:%M %Z')} (DST={is_dst}) | HKT: {hkt_now.strftime('%Y-%m-%d %H:%M %Z')}")
 
-          # 格式："Cron": ("Discord 標題短標籤", "日誌詳細說明")
-          WINTER_SLOTS = {
-              "37 14 * * 1-5": ("美股開市", "開市 (09:37 EST)"),
-              "37 16 * * 1-5": ("美股午盤", "午盤 (11:37 EST)"),
-              "37 20 * * 1-5": ("美股尾盤", "尾盤 (15:37 EST)"),
-              "37 21 * * 1-5": ("收市定稿", "收市定稿 #1 (16:37 EST)"),
-          }
-          SUMMER_SLOTS = {
-              "37 13 * * 1-5": ("美股開市", "開市 (09:37 EDT)"),
-              "37 15 * * 1-5": ("美股午盤", "午盤 (11:37 EDT)"),
-              "37 19 * * 1-5": ("美股尾盤", "尾盤 (15:37 EDT)"),
-              "37 20 * * 1-5": ("收市定稿", "收市定稿 #1 (16:37 EDT)"),
-          }
+          def auto_detect_label(ny_dt, hkt_dt):
+              # 1. 傍晚覆盤：香港時間 星期一至五 18:07 (±15 分鐘)
+              if hkt_dt.weekday() < 5:
+                  hkt_mins = hkt_dt.hour * 60 + hkt_dt.minute
+                  if abs(hkt_mins - (18 * 60 + 7)) <= 15:
+                      return "18:07 覆盤"
 
-          should_run = False
-          session_label = ""
-          reason = ""
+              # 2. 美股盤中時段：紐約時間 星期一至五 (±15 分鐘)
+              if ny_dt.weekday() < 5:
+                  ny_mins = ny_dt.hour * 60 + ny_dt.minute
+                  targets = [
+                      (9 * 60 + 37, "美股開市"),
+                      (11 * 60 + 37, "美股午盤"),
+                      (15 * 60 + 37, "美股尾盤"),
+                      (16 * 60 + 37, "收市定稿"),
+                  ]
+                  for target_mins, label in targets:
+                      if abs(ny_mins - target_mins) <= 15:
+                          return label
 
-          if event_name != "schedule":
-              should_run = True
-              session_label = "手動測試"
-              reason = "手動觸發，直接執行"
-          elif schedule.startswith("7 10 "):
-              should_run = True
-              session_label = "18:07 覆盤"
-              reason = "固定港澳 星期一至五 18:07 覆盤報告（全年不受冬夏令影響）"
+              return "手動測試"
+
+          if not input_label or input_label == "自動判斷":
+              session_label = auto_detect_label(ny_now, hkt_now)
+              reason = f"自動依時間判斷為「{session_label}」"
           else:
-              active_slots = SUMMER_SLOTS if is_dst else WINTER_SLOTS
-              if schedule in active_slots:
-                  should_run = True
-                  session_label, slot_desc = active_slots[schedule]
-                  reason = f"符合當前時令目標時段：{slot_desc}"
-              else:
-                  should_run = False
-                  reason = f"非當前時令排程 (DST={is_dst}, cron={schedule})，自動略過"
+              session_label = input_label
+              reason = f"使用傳入標籤「{session_label}」"
 
-          print(f"Decision: should_run={should_run} | Label={session_label} | {reason}")
+          print(f"Resolved Label: {session_label} ({reason})")
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
-              f.write(f"should_run={'true' if should_run else 'false'}\n")
               f.write(f"session_label={session_label}\n")
           EOF
 
       - name: Checkout Repository
-        if: steps.time_gate.outputs.should_run == 'true'
         uses: actions/checkout@v4
 
       - name: Set up Python 3.10
-        if: steps.time_gate.outputs.should_run == 'true'
         uses: actions/setup-python@v5
         with:
           python-version: '3.10'
           cache: 'pip'
 
       - name: Install Dependencies
-        if: steps.time_gate.outputs.should_run == 'true'
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
       - name: Run Sector RS Analysis
-        if: steps.time_gate.outputs.should_run == 'true'
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
-          SESSION_LABEL: ${{ steps.time_gate.outputs.session_label }}
+          SESSION_LABEL: ${{ steps.session.outputs.session_label }}
         run: python main.py
 
       - name: Commit and Push history.json
-        if: steps.time_gate.outputs.should_run == 'true'
         run: |
           git config --local user.name "github-actions[bot]"
           git config --local user.email "41898282+github-actions[bot]@users.noreply.github.com"

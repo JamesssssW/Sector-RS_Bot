@@ -1,0 +1,21 @@
+name = "sector-rs-scheduler"
+main = "src/index.js"
+compatibility_date = "2026-01-01"
+
+[vars]
+GITHUB_OWNER = "JamesssssW"
+GITHUB_REPO = "Sector-RS_Bot"
+GITHUB_WORKFLOW = "sector_rs.yml"
+GITHUB_REF = "main"
+
+# 僅使用 2 個 Cron Triggers（符合 Cloudflare Workers 免費版帳號上限 5 個）
+# 注意：Cloudflare Cron 星期語法為 1=SUN..7=SAT，使用 mon-fri 最明確無歧義
+[triggers]
+crons = [
+  "7 10 * * mon-fri",     # 固定港澳時間 18:07（10:07 UTC）傍晚覆盤
+  "37 13-21 * * mon-fri", # 每小時 :37 檢查紐約時間（自動覆蓋冬令與夏令）
+]
+
+# 請透過 Cloudflare Dashboard 或 `wrangler secret put` 設定以下機密變數：
+# - GITHUB_TOKEN        (必填) Fine-grained PAT，僅需此 repo 的 Actions: Read and write
+# - DISCORD_WEBHOOK_URL (選填) 呼叫 GitHub API 失敗時發送告警到 Discord
