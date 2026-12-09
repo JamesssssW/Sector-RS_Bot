@@ -102,11 +102,81 @@ tickers = list(SECTORS.keys()) + [
     TNX_TICKER
 ]
 
-# 富途牛牛網址對照表（Yahoo 特殊宏觀代號轉成富途牛牛對應頁面）
+# 富途牛牛網址對照表（Yahoo 特殊宏觀代號轉成富途牛牛帶 stockId 嘅分享頁，確保 Safari 喚醒 App 直達標的）
 FUTU_URL_MAP = {
-    '^VIX': 'https://www.futunn.com/index/.VIX-US',
-    'DX-Y.NYB': 'https://www.futunn.com/currency/USDINDEX-FX',
-    '^TNX': 'https://www.futunn.com/stock/US10Y-BD'
+    '^VIX': 'https://www.futunn.com/hk/index/.VIX-US?from=share&stockId=77768973045671',
+    'DX-Y.NYB': 'https://www.futunn.com/hk/currency/USDINDEX-FX?from=share&stockId=72000025',
+    '^TNX': 'https://www.futunn.com/hk/index/.TNX-US?from=share&stockId=77768973045625'
+}
+
+# 富途牛牛 stockId 對照表（美股 ETF 與基準 SPY／RSP，用於 ?from=share&stockId=... App 深連結）
+FUTU_STOCK_ID_MAP = {
+    'XLK': '202955',
+    'XLF': '202939',
+    'XLV': '205499',
+    'RSPH': '83811992043639',
+    'XLY': '202420',
+    'XLP': '203182',
+    'XLE': '201909',
+    'XLI': '202428',
+    'XLU': '203357',
+    'XLB': '202507',
+    'XLRE': '211406',
+    'XLC': '76020921354695',
+    'SMH': '202435',
+    'IBB': '206397',
+    'XBI': '207128',
+    'IGV': '207116',
+    'KRE': '202992',
+    'XHB': '201580',
+    'XRT': '202267',
+    'IYT': '202749',
+    'ITA': '207634',
+    'XME': '203214',
+    'CIBR': '211169',
+    'DRAM': '88235808333929',
+    'UFO': '77292231675257',
+    'LYTE': '88776974262399',
+    'WGMI': '81733227869323',
+    'ICLN': '208774',
+    'TAN': '201925',
+    'BOTZ': '73254962412651',
+    'SOCL': '208451',
+    'FINX': '73254962412646',
+    'IHI': '207332',
+    'XHE': '209081',
+    'SKYY': '207823',
+    'PAVE': '74010876657726',
+    'JETS': '210957',
+    'DTCR': '85096187270299',
+    'GRID': '209306',
+    'QTUM': '76355928804070',
+    'FDN': '206975',
+    'ESPO': '76536317430689',
+    'PPH': '207764',
+    'XPH': '207252',
+    'COPX': '209036',
+    'GDX': '201965',
+    'SIL': '207982',
+    'URA': '207956',
+    'SLX': '208441',
+    'REMX': '208479',
+    'LIT': '208732',
+    'MOO': '202391',
+    'PHO': '207182',
+    'XOP': '201675',
+    'OIH': '201647',
+    'KIE': '202869',
+    'IAI': '207999',
+    'IHF': '207614',
+    'IWM': '205180',
+    'GLD': '205078',
+    'SLV': '203074',
+    'TLT': '205671',
+    'HYG': '203328',
+    'IBIT': '84748294912340',
+    'SPY': '202805',
+    'RSP': '202554'
 }
 
 # TradingView 代號對照表（比率圖與「對SPY」強弱圖專用）
@@ -162,12 +232,16 @@ QUADRANT_ZH = {
 # 共用工具：富途牛牛行情／TradingView 對SPY 雙超連結與安全按行截斷
 # ==========================================
 def futu_link(ticker, label=None, bold=True):
-    """生成 Discord 可點擊嘅富途牛牛行情超連結（英文代號與單一宏觀指標專用）"""
+    """生成 Discord 可點擊嘅富途牛牛行情超連結（帶 from=share&stockId 確保喚醒 App 直達標的）"""
     if ticker in FUTU_URL_MAP:
         base = FUTU_URL_MAP[ticker]
     else:
         encoded_sym = quote(ticker, safe="")
-        base = f"https://www.futunn.com/stock/{encoded_sym}-US"
+        stock_id = FUTU_STOCK_ID_MAP.get(ticker)
+        if stock_id:
+            base = f"https://www.futunn.com/hk/stock/{encoded_sym}-US?from=share&stockId={stock_id}"
+        else:
+            base = f"https://www.futunn.com/hk/stock/{encoded_sym}-US?from=share"
     text = label if label is not None else ticker
     display = f"**{text}**" if bold else text
     return f"[{display}]({base})"
