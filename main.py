@@ -102,84 +102,7 @@ tickers = list(SECTORS.keys()) + [
     TNX_TICKER
 ]
 
-# 富途牛牛網址對照表（Yahoo 特殊宏觀代號轉成富途牛牛帶 stockId 嘅分享頁，確保 Safari 喚醒 App 直達標的）
-FUTU_URL_MAP = {
-    '^VIX': 'https://www.futunn.com/hk/index/.VIX-US?from=share&stockId=77768973045671',
-    'DX-Y.NYB': 'https://www.futunn.com/hk/currency/USDINDEX-FX?from=share&stockId=72000025',
-    '^TNX': 'https://www.futunn.com/hk/index/.TNX-US?from=share&stockId=77768973045625'
-}
-
-# 富途牛牛 stockId 對照表（美股 ETF 與基準 SPY／RSP，用於 ?from=share&stockId=... App 深連結）
-FUTU_STOCK_ID_MAP = {
-    'XLK': '202955',
-    'XLF': '202939',
-    'XLV': '205499',
-    'RSPH': '83811992043639',
-    'XLY': '202420',
-    'XLP': '203182',
-    'XLE': '201909',
-    'XLI': '202428',
-    'XLU': '203357',
-    'XLB': '202507',
-    'XLRE': '211406',
-    'XLC': '76020921354695',
-    'SMH': '202435',
-    'IBB': '206397',
-    'XBI': '207128',
-    'IGV': '207116',
-    'KRE': '202992',
-    'XHB': '201580',
-    'XRT': '202267',
-    'IYT': '202749',
-    'ITA': '207634',
-    'XME': '203214',
-    'CIBR': '211169',
-    'DRAM': '88235808333929',
-    'UFO': '77292231675257',
-    'LYTE': '88776974262399',
-    'WGMI': '81733227869323',
-    'ICLN': '208774',
-    'TAN': '201925',
-    'BOTZ': '73254962412651',
-    'SOCL': '208451',
-    'FINX': '73254962412646',
-    'IHI': '207332',
-    'XHE': '209081',
-    'SKYY': '207823',
-    'PAVE': '74010876657726',
-    'JETS': '210957',
-    'DTCR': '85096187270299',
-    'GRID': '209306',
-    'QTUM': '76355928804070',
-    'FDN': '206975',
-    'ESPO': '76536317430689',
-    'PPH': '207764',
-    'XPH': '207252',
-    'COPX': '209036',
-    'GDX': '201965',
-    'SIL': '207982',
-    'URA': '207956',
-    'SLX': '208441',
-    'REMX': '208479',
-    'LIT': '208732',
-    'MOO': '202391',
-    'PHO': '207182',
-    'XOP': '201675',
-    'OIH': '201647',
-    'KIE': '202869',
-    'IAI': '207999',
-    'IHF': '207614',
-    'IWM': '205180',
-    'GLD': '205078',
-    'SLV': '203074',
-    'TLT': '205671',
-    'HYG': '203328',
-    'IBIT': '84748294912340',
-    'SPY': '202805',
-    'RSP': '202554'
-}
-
-# TradingView 代號對照表（比率圖與「對SPY」強弱圖專用）
+# TradingView 代號對照表（Yahoo 特殊宏觀代號轉成 TradingView 專屬代碼）
 TV_SYMBOL_MAP = {
     '^VIX': 'TVC:VIX',
     '^VIX3M': 'CBOE:VIX3M',
@@ -229,26 +152,10 @@ QUADRANT_ZH = {
 
 
 # ==========================================
-# 共用工具：富途牛牛行情／TradingView 對SPY 雙超連結與安全按行截斷
+# 共用工具：TradingView 原價／對SPY 雙超連結與安全按行截斷
 # ==========================================
-def futu_link(ticker, label=None, bold=True):
-    """生成 Discord 可點擊嘅富途牛牛行情超連結（帶 from=share&stockId 確保喚醒 App 直達標的）"""
-    if ticker in FUTU_URL_MAP:
-        base = FUTU_URL_MAP[ticker]
-    else:
-        encoded_sym = quote(ticker, safe="")
-        stock_id = FUTU_STOCK_ID_MAP.get(ticker)
-        if stock_id:
-            base = f"https://www.futunn.com/hk/stock/{encoded_sym}-US?from=share&stockId={stock_id}"
-        else:
-            base = f"https://www.futunn.com/hk/stock/{encoded_sym}-US?from=share"
-    text = label if label is not None else ticker
-    display = f"**{text}**" if bold else text
-    return f"[{display}]({base})"
-
-
 def tv_link(ticker, label=None, bold=True):
-    """生成 Discord 可點擊嘅 TradingView 圖表超連結（VIX/VIX3M 等比率圖專用）"""
+    """生成 Discord 可點擊嘅 TradingView K 線圖超連結（英文代號專用）"""
     tv_sym = TV_SYMBOL_MAP.get(ticker, ticker)
     encoded_sym = quote(tv_sym, safe="")
     base = (
@@ -558,8 +465,8 @@ def detect_rs_breakout(rating_vals, score_vals):
 
 
 def build_vix_metrics(raw_vix_series, raw_vix3m_series=None):
-    """獨立計算 VIX 讀數、20D 均線，以及 VIX / VIX3M 期限結構（VIX 連富途牛牛、期限比連 TradingView）"""
-    vix_tag = futu_link(VIX_TICKER, label="VIX")
+    """獨立計算 VIX 讀數、20D 均線，以及 VIX / VIX3M 期限結構（附 TradingView 連結）"""
+    vix_tag = tv_link(VIX_TICKER, label="VIX")
     ratio_tag = tv_link("VIX_RATIO", label="VIX/VIX3M")
 
     if raw_vix_series is None or raw_vix_series.empty:
@@ -662,9 +569,9 @@ def build_vix_metrics(raw_vix_series, raw_vix3m_series=None):
 
 
 def build_dxy_tnx_metrics(raw_dxy_series, raw_tnx_series):
-    """獨立計算美元指數 (DXY) 與 10 年期美債息 (US10Y)（附富途牛牛連結）"""
-    dxy_tag = futu_link(DXY_TICKER, label="DXY 美元")
-    tnx_tag = futu_link(TNX_TICKER, label="US10Y 債息")
+    """獨立計算美元指數 (DXY) 與 10 年期美債息 (US10Y)（附 TradingView 連結）"""
+    dxy_tag = tv_link(DXY_TICKER, label="DXY 美元")
+    tnx_tag = tv_link(TNX_TICKER, label="US10Y 債息")
 
     if raw_dxy_series is None or raw_dxy_series.empty:
         dxy_block = f"⚪ {dxy_tag} 暫未能取得數據"
@@ -913,14 +820,14 @@ def calculate_rrg_and_rs(prev_history):
     else:
         spy_rs_display = f"RS {calc_virtual_rs_rating(0.0, df_rs['rs_score']):02d}"
 
-    spy_tag = futu_link(BENCHMARK)
+    spy_tag = tv_link(BENCHMARK)
     if is_bull_market:
         spy_line = f"🟢 {spy_tag} `{spy_rs_display}` · 多頭牛市 (企穩 SMA200)"
     else:
         spy_line = f"🔴 {spy_tag} `{spy_rs_display}` · 空頭警戒 (跌破 SMA200)"
 
     rsp_info = None
-    rsp_tag = futu_link(EQUAL_WEIGHT_BENCHMARK)
+    rsp_tag = tv_link(EQUAL_WEIGHT_BENCHMARK)
     if EQUAL_WEIGHT_BENCHMARK in data.columns:
         rsp_series = data[EQUAL_WEIGHT_BENCHMARK].dropna()
         rsp_latest = float(rsp_series.iloc[-1])
@@ -1020,7 +927,7 @@ def format_rank_change(current_rank, prev_rank):
 
 
 def generate_mobile_cards(sub_df, prev_history, trade_date):
-    """生成手機直向緊湊 2 行卡片清單：粗體代號開富途牛牛、中文名開 TV 對 SPY 圖；⭐轉倉／🔥起漲才展開額外細字"""
+    """生成手機直向緊湊 2 行卡片清單：粗體代號開 K 線、中文名開對 SPY 圖；⭐轉倉／🔥起漲才展開額外細字"""
     cards = []
     rotations = []
 
@@ -1028,7 +935,7 @@ def generate_mobile_cards(sub_df, prev_history, trade_date):
         rank = int(row['global_rank'])
         ticker = row['ticker']
         name = row['name']
-        ticker_link = futu_link(ticker)
+        ticker_link = tv_link(ticker)
         name_rs_link = tv_rs_link(ticker, label=name, bold=False)
 
         item_hist = prev_history.get(ticker, {})
@@ -1163,7 +1070,7 @@ def build_rs_streak_summary(df):
     for _, row in streak_df.head(max_show).iterrows():
         quad_zh = QUADRANT_ZH.get(row['quadrant'], row['quadrant'])
         thermo_tag = " · 🌡️溫度計" if row['ticker'] in THERMOMETER_ONLY_TICKERS else ""
-        t_link = futu_link(row['ticker'])
+        t_link = tv_link(row['ticker'])
         n_link = tv_rs_link(row['ticker'], label=row['name'], bold=False)
         lines.append(
             f"🔥 **#{int(row['global_rank']):02d}** {t_link} {n_link} "
@@ -1208,9 +1115,9 @@ def build_spy_benchmark_summary(df, rsp_info=None, vix_info=None):
     else:
         breadth_tag = "極度窄幅（權重抱團⚠️）"
 
-    spy_tag = futu_link(BENCHMARK)
+    spy_tag = tv_link(BENCHMARK)
     rsp_part = (
-        f" · {futu_link(EQUAL_WEIGHT_BENCHMARK)} `RS {rsp_info['rs_rating']:02d}` ({rsp_info['vs_spy']})"
+        f" · {tv_link(EQUAL_WEIGHT_BENCHMARK)} `RS {rsp_info['rs_rating']:02d}` ({rsp_info['vs_spy']})"
         if rsp_info
         else ""
     )
@@ -1223,7 +1130,7 @@ def build_spy_benchmark_summary(df, rsp_info=None, vix_info=None):
             else ""
         )
         vix_part = (
-            f"\n▸ {futu_link(VIX_TICKER, label='VIX')} {vix_info['emoji']}`{vix_info['latest']:.2f}` (`{vix_info['chg_pct']:+.1f}%`){term_str}\n"
+            f"\n▸ {tv_link(VIX_TICKER, label='VIX')} {vix_info['emoji']}`{vix_info['latest']:.2f}` (`{vix_info['chg_pct']:+.1f}%`){term_str}\n"
             f"-#  {vix_info['term_emoji']} {vix_info['term_title']} · {vix_info['term_note']}"
         )
 
@@ -1247,7 +1154,7 @@ def build_top_leading_summary(df, is_bull_market):
 
     if not macro_leading.empty:
         macro_tags = [
-            f"{futu_link(row['ticker'], bold=False)}({tv_rs_link(row['ticker'], label=row['name'], bold=False)} RS {int(row['rs_rating']):02d})"
+            f"{tv_link(row['ticker'], bold=False)}({tv_rs_link(row['ticker'], label=row['name'], bold=False)} RS {int(row['rs_rating']):02d})"
             for _, row in macro_leading.iterrows()
         ]
         macro_note = f"\n-# 🌡️ 領先宏觀溫度計：{' · '.join(macro_tags)}（不列作股票強勢榜）"
@@ -1261,7 +1168,7 @@ def build_top_leading_summary(df, is_bull_market):
 
     lines = []
     for _, row in equity_leading.iterrows():
-        t_link = futu_link(row['ticker'])
+        t_link = tv_link(row['ticker'])
         n_link = tv_rs_link(row['ticker'], label=row['name'], bold=False)
         lines.append(
             f"🟢 **#{int(row['global_rank']):02d}** {t_link} {n_link} "
@@ -1278,7 +1185,7 @@ def build_top_leading_summary(df, is_bull_market):
 def build_system_legend():
     """系統圖示與指標說明（放於 Embed 4/4 獨立 field，總長低於 1,024 上限且避開 description 上限）"""
     return (
-        "-# 💡 撳英文代號開富途牛牛｜撳中文名開 TV「對SPY」強弱圖\n"
+        "-# 💡 撳英文代號開 K 線｜撳中文名開「對SPY」強弱圖\n"
         "-# **【RRG 四象限】**\n"
         "-# 🟢 領先(強勢主升) · 🔵 改善(築底反轉)\n"
         "-# 🟡 轉弱(高位減速) · 🔴 落後(弱勢迴避)\n"
@@ -1372,14 +1279,6 @@ def send_to_discord(df, prev_history, market_regime, trade_date, is_bull_market,
     sub_desc, sub_fields = pack_cards_into_embed(cards_sub)
     macro_desc, macro_fields = pack_cards_into_embed(cards_macro)
 
-    session_label = os.environ.get('SESSION_LABEL', '').strip()
-    summary_title = (
-        f"🧭 [1/4] {session_label}｜全市場 {len(df)} 檔輪動總結"
-        if session_label
-        else f"🧭 [1/4] 全市場 {len(df)} 檔輪動總結｜大局與強勢榜"
-    )
-    footer_prefix = f"{session_label} • " if session_label else ""
-
     embed_core = {
         "title": f"📊 [2/4] 核心板塊與權重行業 ({len(df_core)} 檔)",
         "description": core_desc,
@@ -1408,7 +1307,7 @@ def send_to_discord(df, prev_history, market_regime, trade_date, is_bull_market,
         ],
         "color": 15844367,
         "footer": {
-            "text": f"{footer_prefix}美股數據日：{trade_date} • 波段RS(1/3/6/12M) • EMA標準化RRG (±{RRG_DEADBAND_SIGMA:.2f}σ)"
+            "text": f"美股數據日：{trade_date} • 波段RS(1/3/6/12M) • EMA標準化RRG (±{RRG_DEADBAND_SIGMA:.2f}σ)"
         },
         "timestamp": current_time_iso
     }
@@ -1417,7 +1316,7 @@ def send_to_discord(df, prev_history, market_regime, trade_date, is_bull_market,
         (
             "Embed 1/4 全市場總覽看板",
             {
-                "title": summary_title,
+                "title": f"🧭 [1/4] 全市場 {len(df)} 檔輪動總結｜大局與強勢榜",
                 "description": summary_desc,
                 "color": 5793266
             }
