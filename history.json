@@ -326,67 +326,6 @@
     "rank": 7,
     "quadrant": "Leading"
   },
-  "ESPO": {
-    "records": [
-      {
-        "date": "2026-11-26",
-        "rank": 9,
-        "quadrant": "Leading"
-      },
-      {
-        "date": "2026-11-25",
-        "rank": 9,
-        "quadrant": "Leading"
-      },
-      {
-        "date": "2026-11-27",
-        "rank": 8,
-        "quadrant": "Leading"
-      },
-      {
-        "date": "2026-12-01",
-        "rank": 4,
-        "quadrant": "Leading"
-      },
-      {
-        "date": "2026-12-02",
-        "rank": 5,
-        "quadrant": "Leading"
-      },
-      {
-        "date": "2026-12-03",
-        "rank": 12,
-        "quadrant": "Leading"
-      },
-      {
-        "date": "2026-12-04",
-        "rank": 12,
-        "quadrant": "Leading"
-      },
-      {
-        "date": "2026-12-07",
-        "rank": 12,
-        "quadrant": "Leading"
-      },
-      {
-        "date": "2026-12-08",
-        "rank": 11,
-        "quadrant": "Leading"
-      },
-      {
-        "date": "2026-12-09",
-        "rank": 8,
-        "quadrant": "Leading"
-      },
-      {
-        "date": "2026-12-10",
-        "rank": 8,
-        "quadrant": "Leading"
-      }
-    ],
-    "rank": 8,
-    "quadrant": "Leading"
-  },
   "XLP": {
     "records": [
       {
@@ -441,12 +380,73 @@
       },
       {
         "date": "2026-12-10",
-        "rank": 9,
+        "rank": 8,
         "quadrant": "Weakening"
       }
     ],
-    "rank": 9,
+    "rank": 8,
     "quadrant": "Weakening"
+  },
+  "ESPO": {
+    "records": [
+      {
+        "date": "2026-11-26",
+        "rank": 9,
+        "quadrant": "Leading"
+      },
+      {
+        "date": "2026-11-25",
+        "rank": 9,
+        "quadrant": "Leading"
+      },
+      {
+        "date": "2026-11-27",
+        "rank": 8,
+        "quadrant": "Leading"
+      },
+      {
+        "date": "2026-12-01",
+        "rank": 4,
+        "quadrant": "Leading"
+      },
+      {
+        "date": "2026-12-02",
+        "rank": 5,
+        "quadrant": "Leading"
+      },
+      {
+        "date": "2026-12-03",
+        "rank": 12,
+        "quadrant": "Leading"
+      },
+      {
+        "date": "2026-12-04",
+        "rank": 12,
+        "quadrant": "Leading"
+      },
+      {
+        "date": "2026-12-07",
+        "rank": 12,
+        "quadrant": "Leading"
+      },
+      {
+        "date": "2026-12-08",
+        "rank": 11,
+        "quadrant": "Leading"
+      },
+      {
+        "date": "2026-12-09",
+        "rank": 8,
+        "quadrant": "Leading"
+      },
+      {
+        "date": "2026-12-10",
+        "rank": 9,
+        "quadrant": "Leading"
+      }
+    ],
+    "rank": 9,
+    "quadrant": "Leading"
   },
   "XLE": {
     "records": [
@@ -545,6 +545,68 @@
     "rank": 11,
     "quadrant": "Leading"
   },
+  "XHE": {
+    "records": [
+      {
+        "date": "2026-12-03",
+        "rank": 14,
+        "quadrant": "Weakening"
+      },
+      {
+        "date": "2026-12-04",
+        "rank": 14,
+        "quadrant": "Weakening"
+      },
+      {
+        "date": "2026-12-07",
+        "rank": 13,
+        "quadrant": "Weakening"
+      },
+      {
+        "date": "2026-12-08",
+        "rank": 14,
+        "quadrant": "Weakening"
+      },
+      {
+        "date": "2026-12-09",
+        "rank": 13,
+        "quadrant": "Weakening"
+      },
+      {
+        "date": "2026-12-10",
+        "rank": 12,
+        "quadrant": "Weakening"
+      }
+    ],
+    "rank": 12,
+    "quadrant": "Weakening"
+  },
+  "IHI": {
+    "records": [
+      {
+        "date": "2026-12-07",
+        "rank": 14,
+        "quadrant": "Weakening"
+      },
+      {
+        "date": "2026-12-08",
+        "rank": 15,
+        "quadrant": "Weakening"
+      },
+      {
+        "date": "2026-12-09",
+        "rank": 16,
+        "quadrant": "Weakening"
+      },
+      {
+        "date": "2026-12-10",
+        "rank": 13,
+        "quadrant": "Weakening"
+      }
+    ],
+    "rank": 13,
+    "quadrant": "Weakening"
+  },
   "SKYY": {
     "records": [
       {
@@ -599,73 +661,72 @@
       },
       {
         "date": "2026-12-10",
-        "rank": 12,
+        "rank": 14,
         "quadrant": "Improving"
       }
     ],
-    "rank": 12,
+    "rank": 14,
     "quadrant": "Improving"
   },
-  "XHE": {
+  "IHF": {
     "records": [
       {
+        "date": "2026-11-26",
+        "rank": 27,
+        "quadrant": "Weakening"
+      },
+      {
+        "date": "2026-11-25",
+        "rank": 29,
+        "quadrant": "Weakening"
+      },
+      {
+        "date": "2026-11-27",
+        "rank": 33,
+        "quadrant": "Weakening"
+      },
+      {
+        "date": "2026-12-01",
+        "rank": 59,
+        "quadrant": "Weakening"
+      },
+      {
+        "date": "2026-12-02",
+        "rank": 55,
+        "quadrant": "Weakening"
+      },
+      {
         "date": "2026-12-03",
-        "rank": 14,
+        "rank": 18,
         "quadrant": "Weakening"
       },
       {
         "date": "2026-12-04",
-        "rank": 14,
+        "rank": 13,
         "quadrant": "Weakening"
       },
       {
         "date": "2026-12-07",
-        "rank": 13,
-        "quadrant": "Weakening"
-      },
-      {
-        "date": "2026-12-08",
-        "rank": 14,
-        "quadrant": "Weakening"
-      },
-      {
-        "date": "2026-12-09",
-        "rank": 13,
-        "quadrant": "Weakening"
-      },
-      {
-        "date": "2026-12-10",
-        "rank": 13,
-        "quadrant": "Weakening"
-      }
-    ],
-    "rank": 13,
-    "quadrant": "Weakening"
-  },
-  "IHI": {
-    "records": [
-      {
-        "date": "2026-12-07",
-        "rank": 14,
-        "quadrant": "Weakening"
-      },
-      {
-        "date": "2026-12-08",
         "rank": 15,
         "quadrant": "Weakening"
       },
       {
-        "date": "2026-12-09",
+        "date": "2026-12-08",
         "rank": 16,
         "quadrant": "Weakening"
       },
       {
+        "date": "2026-12-09",
+        "rank": 17,
+        "quadrant": "Weakening"
+      },
+      {
         "date": "2026-12-10",
-        "rank": 14,
+        "rank": 15,
         "quadrant": "Weakening"
       }
     ],
-    "rank": 14,
+    "rank": 15,
     "quadrant": "Weakening"
   },
   "KIE": {
@@ -718,67 +779,6 @@
       {
         "date": "2026-12-09",
         "rank": 14,
-        "quadrant": "Weakening"
-      },
-      {
-        "date": "2026-12-10",
-        "rank": 15,
-        "quadrant": "Weakening"
-      }
-    ],
-    "rank": 15,
-    "quadrant": "Weakening"
-  },
-  "IHF": {
-    "records": [
-      {
-        "date": "2026-11-26",
-        "rank": 27,
-        "quadrant": "Weakening"
-      },
-      {
-        "date": "2026-11-25",
-        "rank": 29,
-        "quadrant": "Weakening"
-      },
-      {
-        "date": "2026-11-27",
-        "rank": 33,
-        "quadrant": "Weakening"
-      },
-      {
-        "date": "2026-12-01",
-        "rank": 59,
-        "quadrant": "Weakening"
-      },
-      {
-        "date": "2026-12-02",
-        "rank": 55,
-        "quadrant": "Weakening"
-      },
-      {
-        "date": "2026-12-03",
-        "rank": 18,
-        "quadrant": "Weakening"
-      },
-      {
-        "date": "2026-12-04",
-        "rank": 13,
-        "quadrant": "Weakening"
-      },
-      {
-        "date": "2026-12-07",
-        "rank": 15,
-        "quadrant": "Weakening"
-      },
-      {
-        "date": "2026-12-08",
-        "rank": 16,
-        "quadrant": "Weakening"
-      },
-      {
-        "date": "2026-12-09",
-        "rank": 17,
         "quadrant": "Weakening"
       },
       {
@@ -958,67 +958,6 @@
     "rank": 19,
     "quadrant": "Leading"
   },
-  "IGV": {
-    "records": [
-      {
-        "date": "2026-11-26",
-        "rank": 42,
-        "quadrant": "Lagging"
-      },
-      {
-        "date": "2026-11-25",
-        "rank": 41,
-        "quadrant": "Lagging"
-      },
-      {
-        "date": "2026-11-27",
-        "rank": 43,
-        "quadrant": "Lagging"
-      },
-      {
-        "date": "2026-12-01",
-        "rank": 31,
-        "quadrant": "Lagging"
-      },
-      {
-        "date": "2026-12-02",
-        "rank": 17,
-        "quadrant": "Lagging"
-      },
-      {
-        "date": "2026-12-03",
-        "rank": 33,
-        "quadrant": "Lagging"
-      },
-      {
-        "date": "2026-12-04",
-        "rank": 30,
-        "quadrant": "Improving"
-      },
-      {
-        "date": "2026-12-07",
-        "rank": 32,
-        "quadrant": "Improving"
-      },
-      {
-        "date": "2026-12-08",
-        "rank": 17,
-        "quadrant": "Improving"
-      },
-      {
-        "date": "2026-12-09",
-        "rank": 23,
-        "quadrant": "Improving"
-      },
-      {
-        "date": "2026-12-10",
-        "rank": 20,
-        "quadrant": "Leading"
-      }
-    ],
-    "rank": 20,
-    "quadrant": "Leading"
-  },
   "TLT": {
     "records": [
       {
@@ -1069,6 +1008,67 @@
       {
         "date": "2026-12-09",
         "rank": 33,
+        "quadrant": "Leading"
+      },
+      {
+        "date": "2026-12-10",
+        "rank": 20,
+        "quadrant": "Leading"
+      }
+    ],
+    "rank": 20,
+    "quadrant": "Leading"
+  },
+  "ITA": {
+    "records": [
+      {
+        "date": "2026-11-26",
+        "rank": 23,
+        "quadrant": "Leading"
+      },
+      {
+        "date": "2026-11-25",
+        "rank": 22,
+        "quadrant": "Leading"
+      },
+      {
+        "date": "2026-11-27",
+        "rank": 20,
+        "quadrant": "Leading"
+      },
+      {
+        "date": "2026-12-01",
+        "rank": 5,
+        "quadrant": "Leading"
+      },
+      {
+        "date": "2026-12-02",
+        "rank": 7,
+        "quadrant": "Leading"
+      },
+      {
+        "date": "2026-12-03",
+        "rank": 27,
+        "quadrant": "Leading"
+      },
+      {
+        "date": "2026-12-04",
+        "rank": 28,
+        "quadrant": "Leading"
+      },
+      {
+        "date": "2026-12-07",
+        "rank": 26,
+        "quadrant": "Leading"
+      },
+      {
+        "date": "2026-12-08",
+        "rank": 24,
+        "quadrant": "Leading"
+      },
+      {
+        "date": "2026-12-09",
+        "rank": 19,
         "quadrant": "Leading"
       },
       {
@@ -1141,56 +1141,56 @@
     "rank": 22,
     "quadrant": "Weakening"
   },
-  "ITA": {
+  "HYG": {
     "records": [
       {
         "date": "2026-11-26",
-        "rank": 23,
+        "rank": 1,
         "quadrant": "Leading"
       },
       {
         "date": "2026-11-25",
-        "rank": 22,
+        "rank": 1,
         "quadrant": "Leading"
       },
       {
         "date": "2026-11-27",
-        "rank": 20,
+        "rank": 1,
         "quadrant": "Leading"
       },
       {
         "date": "2026-12-01",
-        "rank": 5,
+        "rank": 57,
         "quadrant": "Leading"
       },
       {
         "date": "2026-12-02",
-        "rank": 7,
+        "rank": 58,
         "quadrant": "Leading"
       },
       {
         "date": "2026-12-03",
-        "rank": 27,
+        "rank": 34,
         "quadrant": "Leading"
       },
       {
         "date": "2026-12-04",
-        "rank": 28,
+        "rank": 32,
         "quadrant": "Leading"
       },
       {
         "date": "2026-12-07",
-        "rank": 26,
+        "rank": 33,
         "quadrant": "Leading"
       },
       {
         "date": "2026-12-08",
-        "rank": 24,
+        "rank": 33,
         "quadrant": "Leading"
       },
       {
         "date": "2026-12-09",
-        "rank": 19,
+        "rank": 34,
         "quadrant": "Leading"
       },
       {
@@ -1263,65 +1263,126 @@
     "rank": 24,
     "quadrant": "Weakening"
   },
-  "HYG": {
+  "XOP": {
     "records": [
       {
         "date": "2026-11-26",
-        "rank": 1,
-        "quadrant": "Leading"
+        "rank": 48,
+        "quadrant": "Lagging"
       },
       {
         "date": "2026-11-25",
-        "rank": 1,
-        "quadrant": "Leading"
+        "rank": 42,
+        "quadrant": "Lagging"
       },
       {
         "date": "2026-11-27",
-        "rank": 1,
-        "quadrant": "Leading"
+        "rank": 56,
+        "quadrant": "Lagging"
       },
       {
         "date": "2026-12-01",
-        "rank": 57,
-        "quadrant": "Leading"
+        "rank": 53,
+        "quadrant": "Lagging"
       },
       {
         "date": "2026-12-02",
-        "rank": 58,
-        "quadrant": "Leading"
+        "rank": 53,
+        "quadrant": "Lagging"
       },
       {
         "date": "2026-12-03",
-        "rank": 34,
-        "quadrant": "Leading"
+        "rank": 30,
+        "quadrant": "Lagging"
       },
       {
         "date": "2026-12-04",
-        "rank": 32,
-        "quadrant": "Leading"
+        "rank": 23,
+        "quadrant": "Lagging"
       },
       {
         "date": "2026-12-07",
-        "rank": 33,
-        "quadrant": "Leading"
+        "rank": 25,
+        "quadrant": "Lagging"
       },
       {
         "date": "2026-12-08",
-        "rank": 33,
-        "quadrant": "Leading"
+        "rank": 26,
+        "quadrant": "Lagging"
       },
       {
         "date": "2026-12-09",
-        "rank": 34,
-        "quadrant": "Leading"
+        "rank": 30,
+        "quadrant": "Lagging"
       },
       {
         "date": "2026-12-10",
         "rank": 25,
-        "quadrant": "Leading"
+        "quadrant": "Lagging"
       }
     ],
     "rank": 25,
+    "quadrant": "Lagging"
+  },
+  "IGV": {
+    "records": [
+      {
+        "date": "2026-11-26",
+        "rank": 42,
+        "quadrant": "Lagging"
+      },
+      {
+        "date": "2026-11-25",
+        "rank": 41,
+        "quadrant": "Lagging"
+      },
+      {
+        "date": "2026-11-27",
+        "rank": 43,
+        "quadrant": "Lagging"
+      },
+      {
+        "date": "2026-12-01",
+        "rank": 31,
+        "quadrant": "Lagging"
+      },
+      {
+        "date": "2026-12-02",
+        "rank": 17,
+        "quadrant": "Lagging"
+      },
+      {
+        "date": "2026-12-03",
+        "rank": 33,
+        "quadrant": "Lagging"
+      },
+      {
+        "date": "2026-12-04",
+        "rank": 30,
+        "quadrant": "Improving"
+      },
+      {
+        "date": "2026-12-07",
+        "rank": 32,
+        "quadrant": "Improving"
+      },
+      {
+        "date": "2026-12-08",
+        "rank": 17,
+        "quadrant": "Improving"
+      },
+      {
+        "date": "2026-12-09",
+        "rank": 23,
+        "quadrant": "Improving"
+      },
+      {
+        "date": "2026-12-10",
+        "rank": 26,
+        "quadrant": "Leading"
+      }
+    ],
+    "rank": 26,
     "quadrant": "Leading"
   },
   "XLC": {
@@ -1378,11 +1439,11 @@
       },
       {
         "date": "2026-12-10",
-        "rank": 26,
+        "rank": 27,
         "quadrant": "Leading"
       }
     ],
-    "rank": 26,
+    "rank": 27,
     "quadrant": "Leading"
   },
   "XHB": {
@@ -1439,73 +1500,12 @@
       },
       {
         "date": "2026-12-10",
-        "rank": 27,
+        "rank": 28,
         "quadrant": "Leading"
       }
     ],
-    "rank": 27,
-    "quadrant": "Leading"
-  },
-  "XOP": {
-    "records": [
-      {
-        "date": "2026-11-26",
-        "rank": 48,
-        "quadrant": "Lagging"
-      },
-      {
-        "date": "2026-11-25",
-        "rank": 42,
-        "quadrant": "Lagging"
-      },
-      {
-        "date": "2026-11-27",
-        "rank": 56,
-        "quadrant": "Lagging"
-      },
-      {
-        "date": "2026-12-01",
-        "rank": 53,
-        "quadrant": "Lagging"
-      },
-      {
-        "date": "2026-12-02",
-        "rank": 53,
-        "quadrant": "Lagging"
-      },
-      {
-        "date": "2026-12-03",
-        "rank": 30,
-        "quadrant": "Lagging"
-      },
-      {
-        "date": "2026-12-04",
-        "rank": 23,
-        "quadrant": "Lagging"
-      },
-      {
-        "date": "2026-12-07",
-        "rank": 25,
-        "quadrant": "Lagging"
-      },
-      {
-        "date": "2026-12-08",
-        "rank": 26,
-        "quadrant": "Lagging"
-      },
-      {
-        "date": "2026-12-09",
-        "rank": 30,
-        "quadrant": "Lagging"
-      },
-      {
-        "date": "2026-12-10",
-        "rank": 28,
-        "quadrant": "Lagging"
-      }
-    ],
     "rank": 28,
-    "quadrant": "Lagging"
+    "quadrant": "Leading"
   },
   "MOO": {
     "records": [
@@ -1568,6 +1568,17 @@
     "rank": 29,
     "quadrant": "Leading"
   },
+  "XRT": {
+    "records": [
+      {
+        "date": "2026-12-10",
+        "rank": 30,
+        "quadrant": "Weakening"
+      }
+    ],
+    "rank": 30,
+    "quadrant": "Weakening"
+  },
   "XLI": {
     "records": [
       {
@@ -1618,57 +1629,6 @@
       {
         "date": "2026-12-09",
         "rank": 25,
-        "quadrant": "Leading"
-      },
-      {
-        "date": "2026-12-10",
-        "rank": 30,
-        "quadrant": "Leading"
-      }
-    ],
-    "rank": 30,
-    "quadrant": "Leading"
-  },
-  "PAVE": {
-    "records": [
-      {
-        "date": "2026-11-27",
-        "rank": 25,
-        "quadrant": "Leading"
-      },
-      {
-        "date": "2026-12-01",
-        "rank": 10,
-        "quadrant": "Leading"
-      },
-      {
-        "date": "2026-12-02",
-        "rank": 18,
-        "quadrant": "Leading"
-      },
-      {
-        "date": "2026-12-03",
-        "rank": 26,
-        "quadrant": "Leading"
-      },
-      {
-        "date": "2026-12-04",
-        "rank": 27,
-        "quadrant": "Leading"
-      },
-      {
-        "date": "2026-12-07",
-        "rank": 31,
-        "quadrant": "Leading"
-      },
-      {
-        "date": "2026-12-08",
-        "rank": 29,
-        "quadrant": "Leading"
-      },
-      {
-        "date": "2026-12-09",
-        "rank": 26,
         "quadrant": "Leading"
       },
       {
@@ -1741,6 +1701,57 @@
     "rank": 32,
     "quadrant": "Leading"
   },
+  "PAVE": {
+    "records": [
+      {
+        "date": "2026-11-27",
+        "rank": 25,
+        "quadrant": "Leading"
+      },
+      {
+        "date": "2026-12-01",
+        "rank": 10,
+        "quadrant": "Leading"
+      },
+      {
+        "date": "2026-12-02",
+        "rank": 18,
+        "quadrant": "Leading"
+      },
+      {
+        "date": "2026-12-03",
+        "rank": 26,
+        "quadrant": "Leading"
+      },
+      {
+        "date": "2026-12-04",
+        "rank": 27,
+        "quadrant": "Leading"
+      },
+      {
+        "date": "2026-12-07",
+        "rank": 31,
+        "quadrant": "Leading"
+      },
+      {
+        "date": "2026-12-08",
+        "rank": 29,
+        "quadrant": "Leading"
+      },
+      {
+        "date": "2026-12-09",
+        "rank": 26,
+        "quadrant": "Leading"
+      },
+      {
+        "date": "2026-12-10",
+        "rank": 33,
+        "quadrant": "Leading"
+      }
+    ],
+    "rank": 33,
+    "quadrant": "Leading"
+  },
   "JETS": {
     "records": [
       {
@@ -1795,11 +1806,11 @@
       },
       {
         "date": "2026-12-10",
-        "rank": 33,
+        "rank": 34,
         "quadrant": "Weakening"
       }
     ],
-    "rank": 33,
+    "rank": 34,
     "quadrant": "Weakening"
   },
   "FDN": {
@@ -1856,12 +1867,12 @@
       },
       {
         "date": "2026-12-10",
-        "rank": 34,
-        "quadrant": "Leading"
+        "rank": 35,
+        "quadrant": "Improving"
       }
     ],
-    "rank": 34,
-    "quadrant": "Leading"
+    "rank": 35,
+    "quadrant": "Improving"
   },
   "IWM": {
     "records": [
@@ -1917,11 +1928,11 @@
       },
       {
         "date": "2026-12-10",
-        "rank": 35,
+        "rank": 36,
         "quadrant": "Leading"
       }
     ],
-    "rank": 35,
+    "rank": 36,
     "quadrant": "Leading"
   },
   "IAI": {
@@ -1978,11 +1989,11 @@
       },
       {
         "date": "2026-12-10",
-        "rank": 36,
+        "rank": 37,
         "quadrant": "Leading"
       }
     ],
-    "rank": 36,
+    "rank": 37,
     "quadrant": "Leading"
   },
   "OIH": {
@@ -2035,67 +2046,6 @@
       {
         "date": "2026-12-09",
         "rank": 39,
-        "quadrant": "Improving"
-      },
-      {
-        "date": "2026-12-10",
-        "rank": 37,
-        "quadrant": "Improving"
-      }
-    ],
-    "rank": 37,
-    "quadrant": "Improving"
-  },
-  "SLX": {
-    "records": [
-      {
-        "date": "2026-11-26",
-        "rank": 40,
-        "quadrant": "Lagging"
-      },
-      {
-        "date": "2026-11-25",
-        "rank": 40,
-        "quadrant": "Lagging"
-      },
-      {
-        "date": "2026-11-27",
-        "rank": 37,
-        "quadrant": "Lagging"
-      },
-      {
-        "date": "2026-12-01",
-        "rank": 30,
-        "quadrant": "Lagging"
-      },
-      {
-        "date": "2026-12-02",
-        "rank": 41,
-        "quadrant": "Lagging"
-      },
-      {
-        "date": "2026-12-03",
-        "rank": 44,
-        "quadrant": "Lagging"
-      },
-      {
-        "date": "2026-12-04",
-        "rank": 39,
-        "quadrant": "Improving"
-      },
-      {
-        "date": "2026-12-07",
-        "rank": 38,
-        "quadrant": "Improving"
-      },
-      {
-        "date": "2026-12-08",
-        "rank": 38,
-        "quadrant": "Improving"
-      },
-      {
-        "date": "2026-12-09",
-        "rank": 40,
         "quadrant": "Improving"
       },
       {
@@ -2168,6 +2118,67 @@
     "rank": 39,
     "quadrant": "Improving"
   },
+  "SLX": {
+    "records": [
+      {
+        "date": "2026-11-26",
+        "rank": 40,
+        "quadrant": "Lagging"
+      },
+      {
+        "date": "2026-11-25",
+        "rank": 40,
+        "quadrant": "Lagging"
+      },
+      {
+        "date": "2026-11-27",
+        "rank": 37,
+        "quadrant": "Lagging"
+      },
+      {
+        "date": "2026-12-01",
+        "rank": 30,
+        "quadrant": "Lagging"
+      },
+      {
+        "date": "2026-12-02",
+        "rank": 41,
+        "quadrant": "Lagging"
+      },
+      {
+        "date": "2026-12-03",
+        "rank": 44,
+        "quadrant": "Lagging"
+      },
+      {
+        "date": "2026-12-04",
+        "rank": 39,
+        "quadrant": "Improving"
+      },
+      {
+        "date": "2026-12-07",
+        "rank": 38,
+        "quadrant": "Improving"
+      },
+      {
+        "date": "2026-12-08",
+        "rank": 38,
+        "quadrant": "Improving"
+      },
+      {
+        "date": "2026-12-09",
+        "rank": 40,
+        "quadrant": "Improving"
+      },
+      {
+        "date": "2026-12-10",
+        "rank": 40,
+        "quadrant": "Improving"
+      }
+    ],
+    "rank": 40,
+    "quadrant": "Improving"
+  },
   "KRE": {
     "records": [
       {
@@ -2207,73 +2218,73 @@
       },
       {
         "date": "2026-12-10",
-        "rank": 40,
-        "quadrant": "Lagging"
-      }
-    ],
-    "rank": 40,
-    "quadrant": "Lagging"
-  },
-  "XLK": {
-    "records": [
-      {
-        "date": "2026-11-26",
-        "rank": 46,
-        "quadrant": "Lagging"
-      },
-      {
-        "date": "2026-11-25",
-        "rank": 45,
-        "quadrant": "Lagging"
-      },
-      {
-        "date": "2026-11-27",
-        "rank": 49,
-        "quadrant": "Lagging"
-      },
-      {
-        "date": "2026-12-01",
-        "rank": 46,
-        "quadrant": "Lagging"
-      },
-      {
-        "date": "2026-12-02",
-        "rank": 42,
-        "quadrant": "Lagging"
-      },
-      {
-        "date": "2026-12-03",
-        "rank": 40,
-        "quadrant": "Lagging"
-      },
-      {
-        "date": "2026-12-04",
-        "rank": 45,
-        "quadrant": "Lagging"
-      },
-      {
-        "date": "2026-12-07",
-        "rank": 45,
-        "quadrant": "Lagging"
-      },
-      {
-        "date": "2026-12-08",
-        "rank": 44,
-        "quadrant": "Lagging"
-      },
-      {
-        "date": "2026-12-09",
-        "rank": 43,
-        "quadrant": "Lagging"
-      },
-      {
-        "date": "2026-12-10",
         "rank": 41,
-        "quadrant": "Improving"
+        "quadrant": "Lagging"
       }
     ],
     "rank": 41,
-    "quadrant": "Improving"
+    "quadrant": "Lagging"
+  },
+  "UFO": {
+    "records": [
+      {
+        "date": "2026-11-26",
+        "rank": 37,
+        "quadrant": "Improving"
+      },
+      {
+        "date": "2026-11-25",
+        "rank": 39,
+        "quadrant": "Improving"
+      },
+      {
+        "date": "2026-11-27",
+        "rank": 34,
+        "quadrant": "Improving"
+      },
+      {
+        "date": "2026-12-01",
+        "rank": 14,
+        "quadrant": "Improving"
+      },
+      {
+        "date": "2026-12-02",
+        "rank": 11,
+        "quadrant": "Improving"
+      },
+      {
+        "date": "2026-12-03",
+        "rank": 42,
+        "quadrant": "Improving"
+      },
+      {
+        "date": "2026-12-04",
+        "rank": 44,
+        "quadrant": "Improving"
+      },
+      {
+        "date": "2026-12-07",
+        "rank": 44,
+        "quadrant": "Improving"
+      },
+      {
+        "date": "2026-12-08",
+        "rank": 42,
+        "quadrant": "Improving"
+      },
+      {
+        "date": "2026-12-09",
+        "rank": 44,
+        "quadrant": "Improving"
+      },
+      {
+        "date": "2026-12-10",
+        "rank": 42,
+        "quadrant": "Leading"
+      }
+    ],
+    "rank": 42,
+    "quadrant": "Leading"
   },
   "GRID": {
     "records": [
@@ -2329,11 +2340,72 @@
       },
       {
         "date": "2026-12-10",
-        "rank": 42,
+        "rank": 43,
         "quadrant": "Improving"
       }
     ],
-    "rank": 42,
+    "rank": 43,
+    "quadrant": "Improving"
+  },
+  "XLK": {
+    "records": [
+      {
+        "date": "2026-11-26",
+        "rank": 46,
+        "quadrant": "Lagging"
+      },
+      {
+        "date": "2026-11-25",
+        "rank": 45,
+        "quadrant": "Lagging"
+      },
+      {
+        "date": "2026-11-27",
+        "rank": 49,
+        "quadrant": "Lagging"
+      },
+      {
+        "date": "2026-12-01",
+        "rank": 46,
+        "quadrant": "Lagging"
+      },
+      {
+        "date": "2026-12-02",
+        "rank": 42,
+        "quadrant": "Lagging"
+      },
+      {
+        "date": "2026-12-03",
+        "rank": 40,
+        "quadrant": "Lagging"
+      },
+      {
+        "date": "2026-12-04",
+        "rank": 45,
+        "quadrant": "Lagging"
+      },
+      {
+        "date": "2026-12-07",
+        "rank": 45,
+        "quadrant": "Lagging"
+      },
+      {
+        "date": "2026-12-08",
+        "rank": 44,
+        "quadrant": "Lagging"
+      },
+      {
+        "date": "2026-12-09",
+        "rank": 43,
+        "quadrant": "Lagging"
+      },
+      {
+        "date": "2026-12-10",
+        "rank": 44,
+        "quadrant": "Improving"
+      }
+    ],
+    "rank": 44,
     "quadrant": "Improving"
   },
   "QTUM": {
@@ -2390,73 +2462,12 @@
       },
       {
         "date": "2026-12-10",
-        "rank": 43,
+        "rank": 45,
         "quadrant": "Improving"
       }
     ],
-    "rank": 43,
+    "rank": 45,
     "quadrant": "Improving"
-  },
-  "UFO": {
-    "records": [
-      {
-        "date": "2026-11-26",
-        "rank": 37,
-        "quadrant": "Improving"
-      },
-      {
-        "date": "2026-11-25",
-        "rank": 39,
-        "quadrant": "Improving"
-      },
-      {
-        "date": "2026-11-27",
-        "rank": 34,
-        "quadrant": "Improving"
-      },
-      {
-        "date": "2026-12-01",
-        "rank": 14,
-        "quadrant": "Improving"
-      },
-      {
-        "date": "2026-12-02",
-        "rank": 11,
-        "quadrant": "Improving"
-      },
-      {
-        "date": "2026-12-03",
-        "rank": 42,
-        "quadrant": "Improving"
-      },
-      {
-        "date": "2026-12-04",
-        "rank": 44,
-        "quadrant": "Improving"
-      },
-      {
-        "date": "2026-12-07",
-        "rank": 44,
-        "quadrant": "Improving"
-      },
-      {
-        "date": "2026-12-08",
-        "rank": 42,
-        "quadrant": "Improving"
-      },
-      {
-        "date": "2026-12-09",
-        "rank": 44,
-        "quadrant": "Improving"
-      },
-      {
-        "date": "2026-12-10",
-        "rank": 44,
-        "quadrant": "Leading"
-      }
-    ],
-    "rank": 44,
-    "quadrant": "Leading"
   },
   "GLD": {
     "records": [
@@ -2512,11 +2523,11 @@
       },
       {
         "date": "2026-12-10",
-        "rank": 45,
+        "rank": 46,
         "quadrant": "Improving"
       }
     ],
-    "rank": 45,
+    "rank": 46,
     "quadrant": "Improving"
   },
   "DTCR": {
@@ -2573,11 +2584,11 @@
       },
       {
         "date": "2026-12-10",
-        "rank": 46,
+        "rank": 47,
         "quadrant": "Improving"
       }
     ],
-    "rank": 46,
+    "rank": 47,
     "quadrant": "Improving"
   },
   "SOCL": {
@@ -2634,11 +2645,11 @@
       },
       {
         "date": "2026-12-10",
-        "rank": 47,
+        "rank": 48,
         "quadrant": "Improving"
       }
     ],
-    "rank": 47,
+    "rank": 48,
     "quadrant": "Improving"
   },
   "SIL": {
@@ -2695,11 +2706,11 @@
       },
       {
         "date": "2026-12-10",
-        "rank": 48,
+        "rank": 49,
         "quadrant": "Improving"
       }
     ],
-    "rank": 48,
+    "rank": 49,
     "quadrant": "Improving"
   },
   "BOTZ": {
@@ -2756,11 +2767,11 @@
       },
       {
         "date": "2026-12-10",
-        "rank": 49,
+        "rank": 50,
         "quadrant": "Improving"
       }
     ],
-    "rank": 49,
+    "rank": 50,
     "quadrant": "Improving"
   },
   "FINX": {
@@ -2817,11 +2828,11 @@
       },
       {
         "date": "2026-12-10",
-        "rank": 50,
+        "rank": 51,
         "quadrant": "Lagging"
       }
     ],
-    "rank": 50,
+    "rank": 51,
     "quadrant": "Lagging"
   },
   "SMH": {
@@ -2843,11 +2854,11 @@
       },
       {
         "date": "2026-12-10",
-        "rank": 51,
+        "rank": 52,
         "quadrant": "Improving"
       }
     ],
-    "rank": 51,
+    "rank": 52,
     "quadrant": "Improving"
   },
   "ICLN": {
@@ -2869,11 +2880,11 @@
       },
       {
         "date": "2026-12-10",
-        "rank": 52,
+        "rank": 53,
         "quadrant": "Improving"
       }
     ],
-    "rank": 52,
+    "rank": 53,
     "quadrant": "Improving"
   },
   "XME": {
@@ -2930,11 +2941,11 @@
       },
       {
         "date": "2026-12-10",
-        "rank": 53,
+        "rank": 54,
         "quadrant": "Improving"
       }
     ],
-    "rank": 53,
+    "rank": 54,
     "quadrant": "Improving"
   },
   "LIT": {
@@ -2991,11 +3002,11 @@
       },
       {
         "date": "2026-12-10",
-        "rank": 54,
+        "rank": 55,
         "quadrant": "Improving"
       }
     ],
-    "rank": 54,
+    "rank": 55,
     "quadrant": "Improving"
   },
   "COPX": {
@@ -3052,11 +3063,11 @@
       },
       {
         "date": "2026-12-10",
-        "rank": 55,
+        "rank": 56,
         "quadrant": "Improving"
       }
     ],
-    "rank": 55,
+    "rank": 56,
     "quadrant": "Improving"
   },
   "DRAM": {
@@ -3113,11 +3124,11 @@
       },
       {
         "date": "2026-12-10",
-        "rank": 56,
+        "rank": 57,
         "quadrant": "Improving"
       }
     ],
-    "rank": 56,
+    "rank": 57,
     "quadrant": "Improving"
   },
   "LYTE": {
@@ -3169,11 +3180,11 @@
       },
       {
         "date": "2026-12-10",
-        "rank": 57,
+        "rank": 58,
         "quadrant": "Improving"
       }
     ],
-    "rank": 57,
+    "rank": 58,
     "quadrant": "Improving"
   },
   "TAN": {
@@ -3230,11 +3241,11 @@
       },
       {
         "date": "2026-12-10",
-        "rank": 58,
+        "rank": 59,
         "quadrant": "Improving"
       }
     ],
-    "rank": 58,
+    "rank": 59,
     "quadrant": "Improving"
   },
   "SLV": {
@@ -3291,11 +3302,11 @@
       },
       {
         "date": "2026-12-10",
-        "rank": 59,
+        "rank": 60,
         "quadrant": "Improving"
       }
     ],
-    "rank": 59,
+    "rank": 60,
     "quadrant": "Improving"
   },
   "URA": {
@@ -3352,11 +3363,11 @@
       },
       {
         "date": "2026-12-10",
-        "rank": 60,
+        "rank": 61,
         "quadrant": "Improving"
       }
     ],
-    "rank": 60,
+    "rank": 61,
     "quadrant": "Improving"
   },
   "REMX": {
@@ -3413,11 +3424,11 @@
       },
       {
         "date": "2026-12-10",
-        "rank": 61,
+        "rank": 62,
         "quadrant": "Improving"
       }
     ],
-    "rank": 61,
+    "rank": 62,
     "quadrant": "Improving"
   },
   "IBIT": {
@@ -3449,11 +3460,11 @@
       },
       {
         "date": "2026-12-10",
-        "rank": 62,
+        "rank": 63,
         "quadrant": "Lagging"
       }
     ],
-    "rank": 62,
+    "rank": 63,
     "quadrant": "Lagging"
   },
   "WGMI": {
@@ -3510,11 +3521,11 @@
       },
       {
         "date": "2026-12-10",
-        "rank": 63,
+        "rank": 64,
         "quadrant": "Improving"
       }
     ],
-    "rank": 63,
+    "rank": 64,
     "quadrant": "Improving"
   }
 }
