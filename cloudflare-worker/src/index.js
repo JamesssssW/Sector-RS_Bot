@@ -27,7 +27,7 @@ function getZonedParts(date, timeZone) {
 
 /**
  * 根據當前港澳／紐約時間判斷是否應執行，並回傳對應的 session_label。
- * 配合單一 Cron（37,50 9,13-16,20,21 * * mon-fri）運作，非目標時段自動回傳 null 略過。
+ * 配合單一 Cron（40,50 9,13-16,20,21 * * mon-fri）運作，非目標時段自動回傳 null 略過。
  */
 export function resolveSessionLabel(_cron, now = new Date()) {
   const hkt = getZonedParts(now, "Asia/Hong_Kong");
@@ -35,7 +35,7 @@ export function resolveSessionLabel(_cron, now = new Date()) {
     hkt.weekday !== "Sat" &&
     hkt.weekday !== "Sun" &&
     hkt.hour === 17 &&
-    hkt.minute >= 43 &&
+    hkt.minute >= 45 &&
     hkt.minute <= 58
   ) {
     return "17:50 覆盤";
@@ -46,8 +46,8 @@ export function resolveSessionLabel(_cron, now = new Date()) {
     return null;
   }
 
-  // 美股開市／午盤／收市固定於 :37 觸發，保留 30~45 分容錯窗口以應對偶發秒級飄移
-  if (ny.minute < 30 || ny.minute > 45) {
+  // 美股開市／午盤／收市固定於 :40 觸發，保留 35~45 分容錯窗口（與 :50 明確區隔）
+  if (ny.minute < 35 || ny.minute > 45) {
     return null;
   }
 

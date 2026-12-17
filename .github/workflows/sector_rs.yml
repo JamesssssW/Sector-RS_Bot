@@ -58,9 +58,9 @@ jobs:
               if ny_dt.weekday() < 5:
                   ny_mins = ny_dt.hour * 60 + ny_dt.minute
                   targets = [
-                      (9 * 60 + 37, "美股開市"),
-                      (11 * 60 + 37, "美股午盤"),
-                      (16 * 60 + 37, "收市定稿"),
+                      (9 * 60 + 40, "美股開市"),
+                      (11 * 60 + 40, "美股午盤"),
+                      (16 * 60 + 40, "收市定稿"),
                   ]
                   for target_mins, label in targets:
                       if abs(ny_mins - target_mins) <= 15:
