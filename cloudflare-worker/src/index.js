@@ -1,5 +1,3 @@
-const HKT_CRON = "7 10 * * mon-fri";
-
 const NY_TARGET_SLOTS = {
   9: "美股開市",
   11: "美股午盤",
@@ -29,17 +27,18 @@ function getZonedParts(date, timeZone) {
 }
 
 /**
- * 根據觸發的 Cron 與當前時間判斷是否應執行，並回傳對應的 session_label。
- * 若非目標時段（例如冬／夏令切換後多餘的小時），回傳 null 略過。
+ * 根據當前港澳／紐約時間判斷是否應執行，並回傳對應的 session_label。
+ * 配合單一 Cron（7,37 10,13-21 * * mon-fri）運作，非目標時段自動回傳 null 略過。
  */
-export function resolveSessionLabel(cron, now = new Date()) {
-  const normalizedCron = (cron || "").trim();
-
-  if (normalizedCron === HKT_CRON) {
-    const hkt = getZonedParts(now, "Asia/Hong_Kong");
-    if (hkt.weekday === "Sat" || hkt.weekday === "Sun") {
-      return null;
-    }
+export function resolveSessionLabel(_cron, now = new Date()) {
+  const hkt = getZonedParts(now, "Asia/Hong_Kong");
+  if (
+    hkt.weekday !== "Sat" &&
+    hkt.weekday !== "Sun" &&
+    hkt.hour === 18 &&
+    hkt.minute >= 0 &&
+    hkt.minute <= 15
+  ) {
     return "18:07 覆盤";
   }
 
@@ -48,7 +47,7 @@ export function resolveSessionLabel(cron, now = new Date()) {
     return null;
   }
 
-  // Cron 固定於 :37 觸發，保留 30~45 分容錯窗口以應對偶發秒級飄移
+  // 美股盤中時段固定於 :37 觸發，保留 30~45 分容錯窗口以應對偶發秒級飄移
   if (ny.minute < 30 || ny.minute > 45) {
     return null;
   }
