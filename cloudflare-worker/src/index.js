@@ -1,7 +1,6 @@
 const NY_TARGET_SLOTS = {
   9: "美股開市",
   11: "美股午盤",
-  15: "美股尾盤",
   16: "收市定稿",
 };
 
@@ -28,18 +27,18 @@ function getZonedParts(date, timeZone) {
 
 /**
  * 根據當前港澳／紐約時間判斷是否應執行，並回傳對應的 session_label。
- * 配合單一 Cron（7,37 10,13-21 * * mon-fri）運作，非目標時段自動回傳 null 略過。
+ * 配合單一 Cron（37,50 9,13-16,20,21 * * mon-fri）運作，非目標時段自動回傳 null 略過。
  */
 export function resolveSessionLabel(_cron, now = new Date()) {
   const hkt = getZonedParts(now, "Asia/Hong_Kong");
   if (
     hkt.weekday !== "Sat" &&
     hkt.weekday !== "Sun" &&
-    hkt.hour === 18 &&
-    hkt.minute >= 0 &&
-    hkt.minute <= 15
+    hkt.hour === 17 &&
+    hkt.minute >= 43 &&
+    hkt.minute <= 58
   ) {
-    return "18:07 覆盤";
+    return "17:50 覆盤";
   }
 
   const ny = getZonedParts(now, "America/New_York");
@@ -47,7 +46,7 @@ export function resolveSessionLabel(_cron, now = new Date()) {
     return null;
   }
 
-  // 美股盤中時段固定於 :37 觸發，保留 30~45 分容錯窗口以應對偶發秒級飄移
+  // 美股開市／午盤／收市固定於 :37 觸發，保留 30~45 分容錯窗口以應對偶發秒級飄移
   if (ny.minute < 30 || ny.minute > 45) {
     return null;
   }

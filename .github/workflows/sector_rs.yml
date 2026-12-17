@@ -11,10 +11,9 @@ on:
         options:
           - '手動測試'
           - '自動判斷'
-          - '18:07 覆盤'
+          - '17:50 覆盤'
           - '美股開市'
           - '美股午盤'
-          - '美股尾盤'
           - '收市定稿'
 
 permissions:
@@ -49,19 +48,18 @@ jobs:
           print(f"NY Time: {ny_now.strftime('%Y-%m-%d %H:%M %Z')} (DST={is_dst}) | HKT: {hkt_now.strftime('%Y-%m-%d %H:%M %Z')}")
 
           def auto_detect_label(ny_dt, hkt_dt):
-              # 1. 傍晚覆盤：香港時間 星期一至五 18:07 (±15 分鐘)
+              # 1. 傍晚覆盤：港澳時間 星期一至五 17:50 (±15 分鐘)
               if hkt_dt.weekday() < 5:
                   hkt_mins = hkt_dt.hour * 60 + hkt_dt.minute
-                  if abs(hkt_mins - (18 * 60 + 7)) <= 15:
-                      return "18:07 覆盤"
+                  if abs(hkt_mins - (17 * 60 + 50)) <= 15:
+                      return "17:50 覆盤"
 
-              # 2. 美股盤中時段：紐約時間 星期一至五 (±15 分鐘)
+              # 2. 美股盤中／收市時段：紐約時間 星期一至五 (±15 分鐘)
               if ny_dt.weekday() < 5:
                   ny_mins = ny_dt.hour * 60 + ny_dt.minute
                   targets = [
                       (9 * 60 + 37, "美股開市"),
                       (11 * 60 + 37, "美股午盤"),
-                      (15 * 60 + 37, "美股尾盤"),
                       (16 * 60 + 37, "收市定稿"),
                   ]
                   for target_mins, label in targets:
