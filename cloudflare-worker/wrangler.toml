@@ -8,12 +8,11 @@ GITHUB_REPO = "Sector-RS_Bot"
 GITHUB_WORKFLOW = "sector_rs.yml"
 GITHUB_REF = "main"
 
-# 僅使用 2 個 Cron Triggers（符合 Cloudflare Workers 免費版帳號上限 5 個）
+# 僅使用 1 個 Cron Trigger（大幅節省 Cloudflare Workers 免費版帳號上限 5 個的配額）
 # 注意：Cloudflare Cron 星期語法為 1=SUN..7=SAT，使用 mon-fri 最明確無歧義
 [triggers]
 crons = [
-  "7 10 * * mon-fri",     # 固定港澳時間 18:07（10:07 UTC）傍晚覆盤
-  "37 13-21 * * mon-fri", # 每小時 :37 檢查紐約時間（自動覆蓋冬令與夏令）
+  "7,37 10,13-21 * * mon-fri", # 同時涵蓋港澳 18:07 覆盤及美股冬／夏令 4 個盤中時段
 ]
 
 # 請透過 Cloudflare Dashboard 或 `wrangler secret put` 設定以下機密變數：
