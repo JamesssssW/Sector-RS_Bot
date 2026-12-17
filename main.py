@@ -1221,9 +1221,21 @@ def send_single_embed(webhook_url, embed, label):
             raise RuntimeError(f"❌ [{label}] 發送失敗，狀態碼：{response.status_code}, 回應：{response.text}")
 
 
+def get_discord_webhook_urls():
+    """讀取 DISCORD_WEBHOOK_URL 與 DISCORD_WEBHOOK_URL_2（亦支援逗號或換行分隔並自動去重）"""
+    urls = []
+    for env_key in ('DISCORD_WEBHOOK_URL', 'DISCORD_WEBHOOK_URL_2'):
+        raw_val = os.environ.get(env_key, '')
+        for part in raw_val.replace('\n', ',').split(','):
+            url = part.strip()
+            if url and url not in urls:
+                urls.append(url)
+    return urls
+
+
 def send_to_discord(df, prev_history, market_regime, trade_date, is_bull_market, rsp_info=None, vix_info=None):
-    webhook_url = os.environ.get('DISCORD_WEBHOOK_URL', '').strip()
-    if not webhook_url:
+    webhook_urls = get_discord_webhook_urls()
+    if not webhook_urls:
         raise RuntimeError("❌ 錯誤：未設定 DISCORD_WEBHOOK_URL 環境變數（或為空值）")
 
     df['global_rank'] = df.reset_index().index + 1
@@ -1326,10 +1338,23 @@ def send_to_discord(df, prev_history, market_regime, trade_date, is_bull_market,
         ("Embed 4/4 大宗與宏觀輪動", embed_macro)
     ]
 
-    for idx, (label, embed) in enumerate(embeds):
-        send_single_embed(webhook_url, embed, label)
-        if idx < len(embeds) - 1:
-            time.sleep(0.8)
+    errors = []
+    multi = len(webhook_urls) > 1
+    for w_idx, webhook_url in enumerate(webhook_urls, start=1):
+        prefix = f"[Webhook #{w_idx}] " if multi else ""
+        try:
+            for idx, (label, embed) in enumerate(embeds):
+                send_single_embed(webhook_url, embed, f"{prefix}{label}")
+                if idx < len(embeds) - 1:
+                    time.sleep(0.8)
+        except Exception as e:
+            print(str(e))
+            errors.append(str(e))
+        if w_idx < len(webhook_urls):
+            time.sleep(0.5)
+
+    if errors:
+        raise RuntimeError("\n".join(errors))
 
 
 # ==========================================

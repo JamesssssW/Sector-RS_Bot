@@ -99,6 +99,7 @@ jobs:
       - name: Run Sector RS Analysis
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          DISCORD_WEBHOOK_URL_2: ${{ secrets.DISCORD_WEBHOOK_URL_2 }}
           SESSION_LABEL: ${{ steps.session.outputs.session_label }}
         run: python main.py
 
@@ -121,10 +122,14 @@ jobs:
         if: failure()
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          DISCORD_WEBHOOK_URL_2: ${{ secrets.DISCORD_WEBHOOK_URL_2 }}
         run: |
-          if [ -n "$DISCORD_WEBHOOK_URL" ]; then
-            curl -H "Content-Type: application/json" \
-                 -X POST \
-                 -d "{\"content\": \"🚨 **Sector-RS_Bot 排程執行失敗**\\n工作流程：\`${GITHUB_WORKFLOW}\`\\n請檢查 GitHub Actions 日誌：${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}\"}" \
-                 "$DISCORD_WEBHOOK_URL"
-          fi
+          PAYLOAD="{\"content\": \"🚨 **Sector-RS_Bot 排程執行失敗**\\n工作流程：\`${GITHUB_WORKFLOW}\`\\n請檢查 GitHub Actions 日誌：${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}\"}"
+          for WEBHOOK_URL in "$DISCORD_WEBHOOK_URL" "$DISCORD_WEBHOOK_URL_2"; do
+            if [ -n "$WEBHOOK_URL" ]; then
+              curl -H "Content-Type: application/json" \
+                   -X POST \
+                   -d "$PAYLOAD" \
+                   "$WEBHOOK_URL" || true
+            fi
+          done
