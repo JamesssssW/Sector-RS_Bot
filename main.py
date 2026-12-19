@@ -719,18 +719,98 @@ def build_dxy_tnx_metrics(raw_dxy_series, raw_tnx_series):
     return f"{dxy_block}\n{tnx_block}"
 
 
+def _extract_close_series(raw_df, ticker):
+    """安全抽出單一標的嘅 Close 序列（相容 yfinance 單／多層欄位格式）"""
+    if raw_df is None or raw_df.empty:
+        return pd.Series(dtype=float)
+    if isinstance(raw_df.columns, pd.MultiIndex):
+        if 'Close' not in raw_df.columns.get_level_values(0):
+            return pd.Series(dtype=float)
+        close_part = raw_df['Close']
+        if isinstance(close_part, pd.Series):
+            s = close_part
+        elif ticker in close_part.columns:
+            s = close_part[ticker]
+        elif close_part.shape[1] >= 1:
+            s = close_part.iloc[:, 0]
+        else:
+            return pd.Series(dtype=float)
+    elif 'Close' in raw_df.columns:
+        close_part = raw_df['Close']
+        s = close_part.iloc[:, 0] if isinstance(close_part, pd.DataFrame) else close_part
+    elif ticker in raw_df.columns:
+        s = raw_df[ticker]
+    else:
+        return pd.Series(dtype=float)
+    return s.dropna()
+
+
+def download_close_data_with_retry(ticker_list, period='2y', max_retries=2):
+    """批量下載 Close 數據；如個別標的因 timeout 等短暫失敗，自動改為單獨重試補抓"""
+    try:
+        # 改用 2 年數據，確保 12 個月 (252 日) 回報率加近 15 日 RS 歷史軌跡完整無 NaN
+        raw = yf.download(ticker_list, period=period, progress=False, auto_adjust=True)
+        if raw is None or raw.empty:
+            data = pd.DataFrame()
+        elif isinstance(raw.columns, pd.MultiIndex):
+            data = raw['Close'].copy() if 'Close' in raw.columns.get_level_values(0) else pd.DataFrame()
+        elif 'Close' in raw.columns and len(ticker_list) == 1:
+            s = _extract_close_series(raw, ticker_list[0])
+            data = s.to_frame(name=ticker_list[0]) if not s.empty else pd.DataFrame()
+        else:
+            data = raw.copy()
+    except Exception as e:
+        raise RuntimeError(f"Yahoo Finance 數據下載失敗: {e}")
+
+    if isinstance(data, pd.Series):
+        data = data.to_frame(name=ticker_list[0] if ticker_list else 'close')
+    if not data.empty:
+        data = data.dropna(axis=1, how='all')
+
+    missing = [t for t in ticker_list if t not in data.columns or data[t].dropna().empty]
+    had_missing = bool(missing)
+
+    for attempt in range(1, max_retries + 1):
+        if not missing:
+            break
+        print(f"⚠️ 偵測到 {len(missing)} 檔漏抓標的（第 {attempt}/{max_retries} 次單獨補抓）：{', '.join(missing)}")
+        time.sleep(1.5 * attempt)
+        still_missing = []
+        for t in missing:
+            try:
+                single_raw = yf.download(
+                    t, period=period, progress=False, auto_adjust=True, threads=False
+                )
+                s = _extract_close_series(single_raw, t)
+                if s.empty:
+                    still_missing.append(t)
+                    continue
+                if data.empty:
+                    data = s.to_frame(name=t)
+                else:
+                    merged_index = data.index.union(s.index).sort_values()
+                    data = data.reindex(merged_index)
+                    data[t] = s.reindex(merged_index)
+                print(f"✅ 補抓成功：{t}（{len(s)} 筆）")
+            except Exception as e:
+                print(f"⚠️ 補抓 {t} 失敗：{e}")
+                still_missing.append(t)
+            time.sleep(0.3)
+        missing = still_missing
+
+    if had_missing:
+        if missing:
+            print(f"⚠️ 重試 {max_retries} 次後仍無法取得：{', '.join(missing)}")
+        else:
+            print(f"✅ 補抓完成，已齊全取得全部 {len(ticker_list)} 檔數據！")
+
+    return data
+
+
 def calculate_rrg_and_rs(prev_history):
     print(f"正在下載全市場 {len(SECTORS)} 檔 ETF 及 SPY / RSP / VIX / VIX3M / DXY / US10Y 兩年數據...")
 
-    try:
-        # 改用 2 年數據，確保 12 個月 (252 日) 回報率加近 15 日 RS 歷史軌跡完整無 NaN
-        raw = yf.download(tickers, period='2y', progress=False, auto_adjust=True)
-        if isinstance(raw.columns, pd.MultiIndex):
-            data = raw['Close']
-        else:
-            data = raw
-    except Exception as e:
-        raise RuntimeError(f"Yahoo Finance 數據下載失敗: {e}")
+    data = download_close_data_with_retry(tickers, period='2y', max_retries=2)
 
     if data is None or isinstance(data, pd.Series) or data.empty:
         raise ValueError("❌ 錯誤：Yahoo Finance 下載返回的數據為空，請稍後再試。")
