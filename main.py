@@ -139,16 +139,13 @@ TV_SYMBOL_MAP = {
 TV_LAYOUT_ID = ""
 
 # ==========================================
-# RS 波段輪動平衡版（方案 B）、止損與標準化 RRG 參數
+# RS 波段輪動平衡版（方案 B）與標準化 RRG 參數
 # ==========================================
 RS_WEIGHT_1M = 0.25              # 21 個交易日（約 1 個月）
 RS_WEIGHT_3M = 0.35              # 63 個交易日（約 3 個月）
 RS_WEIGHT_6M = 0.25              # 126 個交易日（約 6 個月）
 RS_WEIGHT_12M = 0.15             # 252 個交易日（約 12 個月）
 RS_USE_VOL_ADJUST = False        # False = 純相對強弱（最貼合對 SPY 圖）；True = 除以 60 日波動率
-
-ATR_PERIOD = 14                  # ATR 計算週期（交易日）
-ATR_MULTIPLIER = 2.0             # 動態追蹤止損倍數
 
 RS_STREAK_DAYS = 3               # 觸發提示所需嘅連續 RS 上升交易日數
 RS_STREAK_MIN_RATING = 60        # 起漲突破門檻（由低於 60 升穿至 60 或以上）
@@ -730,12 +727,8 @@ def calculate_rrg_and_rs(prev_history):
         raw = yf.download(tickers, period='2y', progress=False, auto_adjust=True)
         if isinstance(raw.columns, pd.MultiIndex):
             data = raw['Close']
-            high_df = raw['High']
-            low_df = raw['Low']
         else:
             data = raw
-            high_df = raw
-            low_df = raw
     except Exception as e:
         raise RuntimeError(f"Yahoo Finance 數據下載失敗: {e}")
 
@@ -754,8 +747,6 @@ def calculate_rrg_and_rs(prev_history):
     # 強制鎖死對齊 SPY 嘅美股交易日期，防止外匯非美股交易日多出一行導致 ETF 單日變動歸零
     spy_valid_dates = data[BENCHMARK].dropna().index
     data = data.reindex(spy_valid_dates).dropna(axis=1, how='all').ffill()
-    high_df = high_df.reindex(index=spy_valid_dates, columns=data.columns).ffill()
-    low_df = low_df.reindex(index=spy_valid_dates, columns=data.columns).ffill()
 
     if len(data) < 200:
         raise ValueError(f"❌ 錯誤：下載的 {BENCHMARK} 數據不足 200 筆（目前只有 {len(data)} 筆），無法計算 SMA200。")
@@ -774,7 +765,6 @@ def calculate_rrg_and_rs(prev_history):
     ret_6m_df = data.pct_change(126, fill_method=None)
     ret_12m_df = data.pct_change(252, fill_method=None)
 
-    vol_20d_daily_df = (daily_returns.rolling(window=20).std() * 100.0).fillna(1.0).clip(lower=0.2)
     vol_60d_daily_df = (daily_returns.rolling(window=60, min_periods=20).std() * 100.0).fillna(1.0).clip(lower=0.2)
 
     sector_cols = [t for t in SECTORS.keys() if t in data.columns]
@@ -812,14 +802,9 @@ def calculate_rrg_and_rs(prev_history):
     else:
         rs_rating_hist_df = pd.DataFrame(99, index=recent_scores.index, columns=sector_cols)
 
-    vol_20d_daily = vol_20d_daily_df.iloc[-1]
-
     results = []
     for t, name in SECTORS.items():
         if t in sector_cols:
-            safe_vol = float(vol_20d_daily[t])
-            ann_vol_20d = safe_vol * np.sqrt(252)
-
             rs_score = float(rs_score_hist_df[t].iloc[-1])
             rs_rating = int(rs_rating_hist_df[t].iloc[-1])
 
@@ -839,25 +824,8 @@ def calculate_rrg_and_rs(prev_history):
             rs_streak_delta = int(rating_vals[-1] - rating_vals[streak_start_idx]) if rs_up_streak > 0 else 0
             rs_trail = "➔".join(f"{int(v):02d}" for v in rating_vals[-4:]) if len(rating_vals) >= 4 else ""
 
-            # 14 日 Wilder ATR 動態止損參考位（內部用收市價計算，報告唔顯示現價）
-            close_s = data[t]
-            high_s = high_df[t]
-            low_s = low_df[t]
-            prev_close_s = close_s.shift(1)
-
-            tr = pd.concat([
-                high_s - low_s,
-                (high_s - prev_close_s).abs(),
-                (low_s - prev_close_s).abs()
-            ], axis=1).max(axis=1)
-
-            atr_series = tr.ewm(alpha=1 / ATR_PERIOD, min_periods=ATR_PERIOD, adjust=False).mean()
-            latest_close = float(close_s.iloc[-1])
-            atr_14 = float(atr_series.iloc[-1]) if pd.notna(atr_series.iloc[-1]) else 0.0
-            atr_stop_price = max(latest_close - (ATR_MULTIPLIER * atr_14), 0.0)
-            atr_stop_pct = ((ATR_MULTIPLIER * atr_14) / latest_close * 100.0) if latest_close > 0 else 0.0
-
             # EMA + 100 軸錨定波幅標準化 RRG + 上一交易日遲滯防假轉倉緩衝區
+            close_s = data[t]
             ratio_z, mom_z = calc_ema_standardized_rrg(close_s, spy_series)
             item_hist = prev_history.get(t, {})
             past_records = [r for r in item_hist.get('records', []) if r.get('date') != trade_date]
@@ -871,9 +839,6 @@ def calculate_rrg_and_rs(prev_history):
                 'ticker': t,
                 'name': name,
                 'group': get_group_name(t),
-                'atr_stop_price': atr_stop_price,
-                'atr_stop_pct': atr_stop_pct,
-                'ann_vol_20d': ann_vol_20d,
                 'rs_score': rs_score,
                 'rs_rating': rs_rating,
                 'rs_up_streak': rs_up_streak,
@@ -1097,8 +1062,7 @@ def generate_mobile_cards(sub_df, prev_history, trade_date):
         sub_parts = [
             f"{quad_tag}({ratio_z:+.1f}σ)",
             quality_str,
-            f"5日均{avg_rank_5d:.1f}",
-            f"年波{row['ann_vol_20d']:.0f}%"
+            f"5日均{avg_rank_5d:.1f}"
         ]
 
         line_main = f"{emoji} **#{rank:02d}** {ticker_link} {name_rs_link} `{rs_badge}` {change_str}{tail_icons}"
@@ -1227,7 +1191,7 @@ def build_spy_benchmark_summary(df, rsp_info=None, vix_info=None):
 
 
 def build_top_leading_summary(df, is_bull_market):
-    """純強勢領先榜：列出 Top 5 領先股票板塊、14 日 ATR 止損位與年波（不含現價及配倉）"""
+    """純強勢領先榜：列出 Top 5 領先股票板塊與相對趨勢強度（不含現價及配倉）"""
     all_leading = df[df['quadrant'] == 'Leading'].copy()
     equity_leading = all_leading[~all_leading['ticker'].isin(THERMOMETER_ONLY_TICKERS)].head(5).copy()
     macro_leading = all_leading[all_leading['ticker'].isin(THERMOMETER_ONLY_TICKERS)].copy()
@@ -1247,7 +1211,7 @@ def build_top_leading_summary(df, is_bull_market):
     else:
         macro_note = "\n-# 🌡️ 宏觀溫度計：目前無債券／大宗商品／BTC 處於領先象限"
 
-    header = f"### 🏆 Top 5 強勢領先板塊與 {ATR_PERIOD}D ATR 止損"
+    header = "### 🏆 Top 5 強勢領先板塊"
 
     if equity_leading.empty:
         return f"{header}\n*目前暫無股票板塊處於領先象限，建議觀望為主。*{macro_note}"
@@ -1258,12 +1222,11 @@ def build_top_leading_summary(df, is_bull_market):
         n_link = tv_rs_link(row['ticker'], label=row['name'], bold=False)
         lines.append(
             f"🟢 **#{int(row['global_rank']):02d}** {t_link} {n_link} "
-            f"`RS {int(row['rs_rating']):02d}` · 強{row['ratio_z']:+.1f}σ\n"
-            f"-#  {ATR_MULTIPLIER:g}xATR止損 ${row['atr_stop_price']:.2f} (-{row['atr_stop_pct']:.1f}%) · 年波 {row['ann_vol_20d']:.0f}%"
+            f"`RS {int(row['rs_rating']):02d}` · 強{row['ratio_z']:+.1f}σ"
         )
 
     if not is_bull_market:
-        header += "\n-# ⚠️ 空頭警戒：SPY 跌破 SMA200，市場逆風建議嚴守止損"
+        header += "\n-# ⚠️ 空頭警戒：SPY 跌破 SMA200，市場逆風建議控制倉位"
 
     return header + "\n" + "\n".join(lines) + macro_note
 
@@ -1285,8 +1248,6 @@ def build_system_legend():
         "-# • RS 01-99：1/3/6/12月綜合強弱（高於 SPY 算跑贏）\n"
         "-# • (±σ)：相對 SPY 趨勢強度（正數越大越強）\n"
         "-# • 5日均：近 5 日平均排名（數字越細越強）\n"
-        "-# • 年波：20 日年化波動率（越高升跌越劇烈）\n"
-        f"-# • {ATR_MULTIPLIER:g}xATR 止損：{ATR_PERIOD} 日波幅動態防守參考位\n"
         "-# • DXY / US10Y：🟢偏軟鬆綁 · 🟠偏強 · 🔴壓估值"
     )
 
