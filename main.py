@@ -9,7 +9,7 @@ import pandas as pd
 import numpy as np
 
 # ==========================================
-# 1. 全市場 64 檔輪動標的設定 (分三大矩陣：22 / 22 / 20 檔)
+# 1. 全市場 84 檔輪動標的設定 (分四大矩陣：25 / 25 / 17 / 17 檔)
 # ==========================================
 CORE_SECTORS = {
     'XLK': '科技',
@@ -33,7 +33,10 @@ CORE_SECTORS = {
     'XRT': '零售',
     'IYT': '運輸',
     'ITA': '國防航天',
-    'XME': '金屬礦業'
+    'XME': '金屬礦業',
+    'KBWB': '大型銀行',
+    'IYZ': '電訊通訊',
+    'PEJ': '休閒娛樂'
 }
 
 SUB_THEMATIC_SECTORS = {
@@ -58,10 +61,13 @@ SUB_THEMATIC_SECTORS = {
     'FDN': '互聯網',
     'ESPO': '電競遊戲',
     'PPH': '大型製藥',
-    'XPH': '製藥產業'
+    'XPH': '製藥產業',
+    'INDS': '物流地產',
+    'BOAT': '航運海運',
+    'DRIV': '電動自駕'
 }
 
-MACRO_COMMODITY_SECTORS = {
+RESOURCE_SECTORS = {
     'COPX': '銅礦金屬',
     'GDX': '金礦開採',
     'SIL': '銀礦開採',
@@ -76,15 +82,32 @@ MACRO_COMMODITY_SECTORS = {
     'KIE': '保險行業',
     'IAI': '券商投行',
     'IHF': '醫療服務',
+    'AMLP': '能源管道',
+    'WOOD': '木材林業',
+    'CPER': '銅期貨'
+}
+
+GLOBAL_MACRO_SECTORS = {
     'IWM': '羅素小盤',
+    'MDY': '標普中盤',
+    'IWF': '大盤成長',
+    'IWD': '大盤價值',
+    'EEM': '新興市場',
+    'KWEB': '中概互聯',
+    'EWJ': '日本市場',
+    'VGK': '歐洲市場',
     'GLD': '黃金現貨',
     'SLV': '白銀現貨',
+    'USO': '原油期貨',
+    'DBA': '農產期貨',
     'TLT': '長期美債',
+    'IEF': '中期美債',
+    'LQD': '投資級債',
     'HYG': '高收益債',
     'IBIT': '比特幣'
 }
 
-SECTORS = {**CORE_SECTORS, **SUB_THEMATIC_SECTORS, **MACRO_COMMODITY_SECTORS}
+SECTORS = {**CORE_SECTORS, **SUB_THEMATIC_SECTORS, **RESOURCE_SECTORS, **GLOBAL_MACRO_SECTORS}
 BENCHMARK = 'SPY'
 EQUAL_WEIGHT_BENCHMARK = 'RSP'
 VIX_TICKER = '^VIX'
@@ -133,7 +156,11 @@ RS_BREAKOUT_ONCE_ONLY = True     # True = 單次邊緣觸發（每段突破只�
 RS_BREAKOUT_INCLUDE_SPY = False  # 如想同時捕捉「剛由跑輸轉為跑贏 SPY」嘅起漲點，可改 True
 
 # 僅作市場溫度計、排除出 Top 5 股票強勢榜嘅宏觀／非股票資產
-THERMOMETER_ONLY_TICKERS = {'TLT', 'HYG', 'GLD', 'SLV', 'IBIT'}
+THERMOMETER_ONLY_TICKERS = {
+    'TLT', 'IEF', 'LQD', 'HYG',
+    'GLD', 'SLV', 'CPER', 'USO', 'DBA',
+    'IBIT'
+}
 
 RRG_RATIO_FAST = 10              # RS-Ratio 短週期 EMA
 RRG_RATIO_SLOW = 40              # RS-Ratio 長週期 EMA
@@ -201,7 +228,7 @@ def safe_truncate_lines(text, max_len=4050):
 
 
 def pack_cards_into_embed(cards, max_desc=4000, max_field=1000):
-    """將卡片清單裝入單張 Embed：超過 description 上限嘅卡片自動無縫續入同卡隱藏標題 field，維持 4 張 Embed 唔截斷"""
+    """將卡片清單裝入單張 Embed：超過 description 上限嘅卡片自動無縫續入同卡隱藏標題 field，維持 5 張 Embed 唔截斷"""
     if not cards:
         return "", []
 
@@ -225,8 +252,18 @@ def pack_cards_into_embed(cards, max_desc=4000, max_field=1000):
     extra_fields = []
     curr_chunk = []
     curr_len = 0
+    expanded_cards = []
     for card in cards[overflow_idx:]:
-        safe_card = safe_truncate_lines(card, max_len=max_field) if len(card) > max_field else card
+        if len(card) > max_field:
+            # 區塊本身超過單個 field 上限時，改按完整行拆分續入下一個隱藏 field
+            for line in card.splitlines():
+                expanded_cards.append(
+                    safe_truncate_lines(line, max_len=max_field) if len(line) > max_field else line
+                )
+        else:
+            expanded_cards.append(card)
+
+    for safe_card in expanded_cards:
         add_len = len(safe_card) + (1 if curr_chunk else 0)
         if curr_chunk and curr_len + add_len > max_field:
             extra_fields.append({
@@ -247,6 +284,47 @@ def pack_cards_into_embed(cards, max_desc=4000, max_field=1000):
         })
 
     return desc_text, extra_fields
+
+
+def _embed_total_len(embed):
+    """計算單張 Discord Embed 總字元數（title + description + fields + footer）"""
+    total = len(embed.get("title", "")) + len(embed.get("description", ""))
+    footer = embed.get("footer", {})
+    if isinstance(footer, dict):
+        total += len(footer.get("text", ""))
+    for field in embed.get("fields", []):
+        total += len(field.get("name", "")) + len(field.get("value", ""))
+    return total
+
+
+def enforce_embed_total_limit(embed, max_total=5950):
+    """確保單張 Embed 總字元唔超過 Discord 6,000 上限；超標時按完整行裁減溢出隱藏 field（保留說明欄位）"""
+    if _embed_total_len(embed) <= max_total:
+        return embed
+
+    fields = embed.get("fields", [])
+    suffix = "\n-# ...(已達字元上限)"
+    # 由後向前裁減僅用於續卡嘅隱藏標題 field（name == "\u200b"）
+    for idx in range(len(fields) - 1, -1, -1):
+        excess = _embed_total_len(embed) - max_total
+        if excess <= 0:
+            break
+        if fields[idx].get("name") != "\u200b":
+            continue
+        val = fields[idx].get("value", "")
+        target_len = len(val) - excess
+        if target_len <= len(suffix) + 10:
+            fields.pop(idx)
+        else:
+            fields[idx]["value"] = safe_truncate_lines(val, max_len=target_len)
+
+    # 若仍超標，作為最後防線按完整行截斷 description
+    excess = _embed_total_len(embed) - max_total
+    if excess > 0 and embed.get("description"):
+        target_desc = max(len(embed["description"]) - excess, len(suffix) + 20)
+        embed["description"] = safe_truncate_lines(embed["description"], max_len=target_desc)
+
+    return embed
 
 
 # ==========================================
@@ -332,7 +410,9 @@ def get_group_name(ticker):
         return 'core'
     elif ticker in SUB_THEMATIC_SECTORS:
         return 'sub_thematic'
-    return 'macro_commodity'
+    elif ticker in RESOURCE_SECTORS:
+        return 'resource'
+    return 'global_macro'
 
 
 def get_quadrant_emoji(quad):
@@ -912,7 +992,7 @@ def calculate_rrg_and_rs(prev_history):
 
 
 # ==========================================
-# 4. 手機 2 行緊湊卡片（中文名連對SPY圖）與 Discord 四張獨立 Embed 發送
+# 4. 手機 2 行緊湊卡片（中文名連對SPY圖）與 Discord 五張獨立 Embed 發送
 # ==========================================
 def format_rank_change(current_rank, prev_rank):
     if prev_rank is None:
@@ -1157,9 +1237,15 @@ def build_top_leading_summary(df, is_bull_market):
             f"{tv_link(row['ticker'], bold=False)}({tv_rs_link(row['ticker'], label=row['name'], bold=False)} RS {int(row['rs_rating']):02d})"
             for _, row in macro_leading.iterrows()
         ]
-        macro_note = f"\n-# 🌡️ 領先宏觀溫度計：{' · '.join(macro_tags)}（不列作股票強勢榜）"
+        # 每行最多 3 檔溫度計，避免 10 檔同時領先時單行超過 field 1,024 字元上限
+        macro_lines = [
+            f"-# {'  ' if i > 0 else '🌡️ 領先宏觀溫度計：'}{' · '.join(macro_tags[i:i + 3])}"
+            for i in range(0, len(macro_tags), 3)
+        ]
+        macro_lines[-1] += "（不列作股票強勢榜）"
+        macro_note = "\n" + "\n".join(macro_lines)
     else:
-        macro_note = "\n-# 🌡️ 宏觀溫度計：目前無債券／貴金屬／BTC 處於領先象限"
+        macro_note = "\n-# 🌡️ 宏觀溫度計：目前無債券／大宗商品／BTC 處於領先象限"
 
     header = f"### 🏆 Top 5 強勢領先板塊與 {ATR_PERIOD}D ATR 止損"
 
@@ -1183,7 +1269,7 @@ def build_top_leading_summary(df, is_bull_market):
 
 
 def build_system_legend():
-    """系統圖示與指標說明（放於 Embed 4/4 獨立 field，總長低於 1,024 上限且避開 description 上限）"""
+    """系統圖示與指標說明（放於 Embed 5/5 獨立 field，總長低於 1,024 上限且避開 description 上限）"""
     return (
         "-# 💡 撳英文代號開 K 線｜撳中文名開「對SPY」強弱圖\n"
         "-# **【RRG 四象限】**\n"
@@ -1194,7 +1280,7 @@ def build_system_legend():
         f"-# ⭐ 剛跨象限轉倉 · 🛡️ ±{RRG_DEADBAND_SIGMA:.2f}σ 緩衝防假轉倉\n"
         "-# ▲▼─ 較上日排名變動 · 📈穩升 📉回落 ⚠️大震\n"
         "-# ⚡ VIX 倒掛收斂或重返正價差（留意見底訊號）\n"
-        "-# 🌡️ 宏觀溫度計：債券／貴金屬／BTC，僅供參考\n"
+        "-# 🌡️ 宏觀溫度計：債券／大宗商品／BTC，僅供參考\n"
         "-# **【核心指標】**\n"
         "-# • RS 01-99：1/3/6/12月綜合強弱（高於 SPY 算跑贏）\n"
         "-# • (±σ)：相對 SPY 趨勢強度（正數越大越強）\n"
@@ -1242,15 +1328,17 @@ def send_to_discord(df, prev_history, market_regime, trade_date, is_bull_market,
 
     df_core = df[df['group'] == 'core'].copy()
     df_sub = df[df['group'] == 'sub_thematic'].copy()
-    df_macro = df[df['group'] == 'macro_commodity'].copy()
+    df_res = df[df['group'] == 'resource'].copy()
+    df_global = df[df['group'] == 'global_macro'].copy()
 
     cards_core, rot_core = generate_mobile_cards(df_core, prev_history, trade_date)
     cards_sub, rot_sub = generate_mobile_cards(df_sub, prev_history, trade_date)
-    cards_macro, rot_macro = generate_mobile_cards(df_macro, prev_history, trade_date)
+    cards_res, rot_res = generate_mobile_cards(df_res, prev_history, trade_date)
+    cards_global, rot_global = generate_mobile_cards(df_global, prev_history, trade_date)
 
     # 跨象限轉倉快訊最多顯示 8 條（轉強優先），確保雙超連結下仍穩壓喺 4,096 字元內
     max_rot_show = 8
-    all_rotations_sorted = sorted(rot_core + rot_sub + rot_macro, key=lambda x: (x[0], x[1]))
+    all_rotations_sorted = sorted(rot_core + rot_sub + rot_res + rot_global, key=lambda x: (x[0], x[1]))
     rotation_lines = [item[2] for item in all_rotations_sorted]
     if rotation_lines:
         shown_lines = rotation_lines[:max_rot_show]
@@ -1278,21 +1366,31 @@ def send_to_discord(df, prev_history, market_regime, trade_date, is_bull_market,
     system_legend_section = build_system_legend()
     current_time_iso = datetime.now(timezone.utc).isoformat()
 
-    summary_desc = safe_truncate_lines(
-        f"{market_regime}\n\n"
-        f"{spy_benchmark_section}\n\n"
-        f"{market_breadth_summary}\n\n"
-        f"{rs_streak_section}\n\n"
-        f"{rotation_section}\n\n"
-        f"{top_leading_section}"
-    )
+    summary_sections = [
+        f"{market_regime}\n",
+        f"{spy_benchmark_section}\n",
+        f"{market_breadth_summary}\n",
+        f"{rs_streak_section}\n",
+        f"{rotation_section}\n",
+        top_leading_section
+    ]
+    summary_desc, summary_fields = pack_cards_into_embed(summary_sections)
 
     core_desc, core_fields = pack_cards_into_embed(cards_core)
     sub_desc, sub_fields = pack_cards_into_embed(cards_sub)
-    macro_desc, macro_fields = pack_cards_into_embed(cards_macro)
+    res_desc, res_fields = pack_cards_into_embed(cards_res)
+    global_desc, global_fields = pack_cards_into_embed(cards_global)
+
+    embed_summary = {
+        "title": f"🧭 [1/5] 全市場 {len(df)} 檔輪動總結｜大局與強勢榜",
+        "description": summary_desc,
+        "color": 5793266
+    }
+    if summary_fields:
+        embed_summary["fields"] = summary_fields
 
     embed_core = {
-        "title": f"📊 [2/4] 核心板塊與權重行業 ({len(df_core)} 檔)",
+        "title": f"📊 [2/5] 核心板塊與權重行業 ({len(df_core)} 檔)",
         "description": core_desc,
         "color": 3066993
     }
@@ -1300,17 +1398,25 @@ def send_to_discord(df, prev_history, market_regime, trade_date, is_bull_market,
         embed_core["fields"] = core_fields
 
     embed_sub = {
-        "title": f"🚀 [3/4] 前沿科技與細分賽道 ({len(df_sub)} 檔)",
+        "title": f"🚀 [3/5] 前沿科技與細分賽道 ({len(df_sub)} 檔)",
         "description": sub_desc,
         "color": 3447003
     }
     if sub_fields:
         embed_sub["fields"] = sub_fields
 
-    embed_macro = {
-        "title": f"🌍 [4/4] 大宗資源與宏觀輪動 ({len(df_macro)} 檔)",
-        "description": macro_desc,
-        "fields": macro_fields + [
+    embed_res = {
+        "title": f"⛏️ [4/5] 大宗資源與週期產業 ({len(df_res)} 檔)",
+        "description": res_desc,
+        "color": 15105570
+    }
+    if res_fields:
+        embed_res["fields"] = res_fields
+
+    embed_global = {
+        "title": f"🌍 [5/5] 全球區域、風格與宏觀輪動 ({len(df_global)} 檔)",
+        "description": global_desc,
+        "fields": global_fields + [
             {
                 "name": "📖 系統圖示與指標說明",
                 "value": system_legend_section,
@@ -1325,17 +1431,11 @@ def send_to_discord(df, prev_history, market_regime, trade_date, is_bull_market,
     }
 
     embeds = [
-        (
-            "Embed 1/4 全市場總覽看板",
-            {
-                "title": f"🧭 [1/4] 全市場 {len(df)} 檔輪動總結｜大局與強勢榜",
-                "description": summary_desc,
-                "color": 5793266
-            }
-        ),
-        ("Embed 2/4 核心板塊", embed_core),
-        ("Embed 3/4 前沿科技賽道", embed_sub),
-        ("Embed 4/4 大宗與宏觀輪動", embed_macro)
+        ("Embed 1/5 全市場總覽看板", enforce_embed_total_limit(embed_summary)),
+        ("Embed 2/5 核心板塊", enforce_embed_total_limit(embed_core)),
+        ("Embed 3/5 前沿科技賽道", enforce_embed_total_limit(embed_sub)),
+        ("Embed 4/5 大宗資源與週期產業", enforce_embed_total_limit(embed_res)),
+        ("Embed 5/5 全球區域與宏觀輪動", enforce_embed_total_limit(embed_global))
     ]
 
     errors = []
