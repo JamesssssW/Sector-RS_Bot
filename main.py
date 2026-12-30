@@ -148,10 +148,18 @@ RS_WEIGHT_6M = 0.25              # 126 個交易日（約 6 個月）
 RS_WEIGHT_12M = 0.15             # 252 個交易日（約 12 個月）
 RS_USE_VOL_ADJUST = False        # False = 純相對強弱（最貼合對 SPY 圖）；True = 除以 60 日波動率
 
-RS_STREAK_DAYS = 3               # 觸發提示所需嘅連續 RS 上升交易日數
-RS_STREAK_MIN_RATING = 60        # 起漲突破門檻（由低於 60 升穿至 60 或以上）
-RS_BREAKOUT_ONCE_ONLY = True     # True = 單次邊緣觸發（每段突破只提示 1 次，防第 4、5 日洗版）
+RS_BREAKOUT_LOOKBACK = 5          # 突破回看視窗（交易日）
+RS_STREAK_MIN_RATING = 60        # 主升突破門檻（由低於 60 升穿至 60 或以上）
+RS_BREAKOUT_MIN_GAIN = 6         # 5 日內最低 RS 淨升幅門檻（防 58->59->60 微升雜訊）
+RS_BREAKOUT_ONCE_ONLY = True     # True = 單次邊緣觸發（每段突破只提示 1 次，防重複洗版）
 RS_BREAKOUT_INCLUDE_SPY = False  # 如想同時捕捉「剛由跑輸轉為跑贏 SPY」嘅起漲點，可改 True
+
+# 早期啟動偵測（Early Ignition）參數
+EARLY_IGNITION_MAX_RATING = 65   # 僅限尚未進入高檔區（RS < 65）嘅早期啟動標的
+EARLY_IGNITION_MIN_5D_GAIN = 4   # 5 日內 RS 至少升 +4 分
+EARLY_IGNITION_RVOL_MIN = 1.05   # 5D/20D 相對成交量確認門檻（若標的無量能數據則略過濾網）
+RS_LINE_NEW_HIGH_WINDOW = 20     # 板塊/SPY 相對強弱線創新高視窗（交易日）
+MANSFIELD_MA_WINDOW = 50         # Mansfield RS 基準均線視窗（交易日）
 
 # 僅作市場溫度計、排除出 Top 5 股票強勢榜嘅宏觀／非股票資產
 THERMOMETER_ONLY_TICKERS = {
@@ -174,6 +182,11 @@ QUADRANT_ZH = {
     "Weakening": "轉弱",
     "Lagging": "落後"
 }
+
+
+def get_session_label():
+    """讀取工作流程傳入嘅執行時段標籤（例如：美股開市／美股午盤／收市定稿／17:50 覆盤）"""
+    return os.environ.get("SESSION_LABEL", "").strip()
 
 
 # ==========================================
@@ -364,9 +377,9 @@ def load_previous_history():
 
 
 def save_current_history(df_result, trade_date):
-    """按美股交易日期寫入或覆蓋當日紀錄，嚴格保留最近 30 個交易日"""
+    """按美股交易日期寫入或覆蓋當日紀錄，嚴格保留最近 30 個交易日；漏抓標的保留原有紀錄"""
     prev_data = load_previous_history()
-    history_data = {}
+    history_data = dict(prev_data)
 
     for idx, row in df_result.iterrows():
         ticker = row['ticker']
@@ -425,8 +438,8 @@ def get_quadrant_emoji(quad):
 
 def calc_ema_standardized_rrg(price_series, bench_series):
     """
-    計算 EMA 驅動 + 100 軸錨定波幅標準化嘅 RS-Ratio 與 RS-Momentum
-    回傳：(ratio_z, mom_z)，單位為相對 100 基準軸嘅標準差倍數 (σ)
+    計算 EMA 驅動 + 100 軸錨定波幅標準化嘅 RS-Ratio 與 RS-Momentum，以及近 5 日變化量
+    回傳：(ratio_z, mom_z, ratio_z_delta5, mom_z_delta5)，單位為相對 100 基準軸嘅標準差倍數 (σ)
     """
     aligned = pd.concat(
         [price_series.rename('asset'), bench_series.rename('bench')],
@@ -436,7 +449,7 @@ def calc_ema_standardized_rrg(price_series, bench_series):
     aligned = aligned[(aligned['asset'] > 0) & (aligned['bench'] > 0)]
 
     if len(aligned) < 20:
-        return 0.0, 0.0
+        return 0.0, 0.0, 0.0, 0.0
 
     rel = aligned['asset'] / aligned['bench']
     ema_short = rel.ewm(span=RRG_RATIO_FAST, adjust=False).mean()
@@ -455,7 +468,31 @@ def calc_ema_standardized_rrg(price_series, bench_series):
 
     latest_ratio_z = float(ratio_z_series.iloc[-1]) if pd.notna(ratio_z_series.iloc[-1]) else 0.0
     latest_mom_z = float(mom_z_series.iloc[-1]) if pd.notna(mom_z_series.iloc[-1]) else 0.0
-    return latest_ratio_z, latest_mom_z
+
+    if len(ratio_z_series) >= 6 and pd.notna(ratio_z_series.iloc[-6]):
+        ratio_z_delta5 = latest_ratio_z - float(ratio_z_series.iloc[-6])
+    else:
+        ratio_z_delta5 = 0.0
+
+    if len(mom_z_series) >= 6 and pd.notna(mom_z_series.iloc[-6]):
+        mom_z_delta5 = latest_mom_z - float(mom_z_series.iloc[-6])
+    else:
+        mom_z_delta5 = 0.0
+
+    return latest_ratio_z, latest_mom_z, ratio_z_delta5, mom_z_delta5
+
+
+def get_rrg_direction_arrow(ratio_z_delta5, mom_z_delta5):
+    """根據近 5 日 RRG 雙軸移動方向回傳方向箭咀"""
+    if ratio_z_delta5 > 0.10 and mom_z_delta5 > 0.10:
+        return "↗️"
+    if ratio_z_delta5 < -0.10 and mom_z_delta5 < -0.10:
+        return "↘️"
+    if mom_z_delta5 > 0.15:
+        return "⬆️"
+    if mom_z_delta5 < -0.15:
+        return "⬇️"
+    return ""
 
 
 def resolve_quadrant_with_deadband(ratio_z, mom_z, prev_quad=None, deadband=RRG_DEADBAND_SIGMA):
@@ -512,34 +549,119 @@ def calc_virtual_rs_rating(score, ref_scores):
 
 
 def _is_breakout_at(r_vals, s_vals, idx):
-    """檢查第 idx 日是否符合：連續 N 日 RS 上升，且 N 日內剛由低於門檻突破起漲"""
-    if idx < RS_STREAK_DAYS:
+    """檢查第 idx 日是否符合：N 日內曾低於門檻、今日剛站上門檻、淨升幅達標且未轉弱"""
+    if idx < RS_BREAKOUT_LOOKBACK:
         return False
-    for j in range(idx, idx - RS_STREAK_DAYS, -1):
-        if r_vals[j] <= r_vals[j - 1]:
-            return False
 
-    start_idx = idx - RS_STREAK_DAYS
-    crossed_min = (r_vals[idx] >= RS_STREAK_MIN_RATING) and (r_vals[start_idx] < RS_STREAK_MIN_RATING)
+    start_idx = idx - RS_BREAKOUT_LOOKBACK
+    curr_r = int(r_vals[idx])
+    prev_r = int(r_vals[idx - 1])
+    start_r = int(r_vals[start_idx])
+    curr_s = float(s_vals[idx])
+    start_s = float(s_vals[start_idx])
+
+    if curr_r < prev_r or curr_s <= start_s:
+        return False
+    if (curr_r - start_r) < RS_BREAKOUT_MIN_GAIN:
+        return False
+
+    min_prev_r = int(min(r_vals[start_idx:idx]))
+    crossed_min = (curr_r >= RS_STREAK_MIN_RATING) and (min_prev_r < RS_STREAK_MIN_RATING)
     if not RS_BREAKOUT_INCLUDE_SPY:
         return crossed_min
 
-    crossed_spy = (s_vals[idx] > 0.0) and (s_vals[start_idx] <= 0.0)
+    min_prev_s = float(min(s_vals[start_idx:idx]))
+    crossed_spy = (curr_s > 0.0) and (min_prev_s <= 0.0)
     return crossed_min or crossed_spy
 
 
 def detect_rs_breakout(rating_vals, score_vals):
-    """單次邊緣觸發：今日符合起漲突破，且昨日尚未觸發（防連升第 4、5 日重複洗版）"""
+    """單次邊緣觸發：今日符合主升突破，且昨日尚未觸發（防重複洗版）"""
     n = len(rating_vals)
-    if n <= RS_STREAK_DAYS:
+    if n <= RS_BREAKOUT_LOOKBACK:
         return False
     today_ok = _is_breakout_at(rating_vals, score_vals, n - 1)
     if not today_ok:
         return False
-    if RS_BREAKOUT_ONCE_ONLY and n > RS_STREAK_DAYS + 1:
+    if RS_BREAKOUT_ONCE_ONLY and n > RS_BREAKOUT_LOOKBACK + 1:
         yesterday_ok = _is_breakout_at(rating_vals, score_vals, n - 2)
         return not yesterday_ok
     return True
+
+
+def detect_early_ignition(
+    price_series,
+    bench_series,
+    rating_vals,
+    quadrant,
+    mom_z,
+    ratio_z_delta5,
+    mom_z_delta5,
+    rvol_5_20,
+    is_rs_breakout,
+):
+    """
+    早期啟動偵測（Early Ignition）：
+    捕捉尚未進入高檔區（RS < EARLY_IGNITION_MAX_RATING）、但已出現 RS 線創新高或
+    Mansfield RS 由負翻正，且 RRG 改善／領先、動能向上並獲量能確認（若有）嘅早期標的。
+    回傳：(is_ignition: bool, reason: str)
+    """
+    if is_rs_breakout:
+        return False, ""
+    if len(rating_vals) < 6:
+        return False, ""
+
+    curr_rating = int(rating_vals[-1])
+    if curr_rating >= EARLY_IGNITION_MAX_RATING:
+        return False, ""
+
+    rs_5d_delta = curr_rating - int(rating_vals[-6])
+    if rs_5d_delta < EARLY_IGNITION_MIN_5D_GAIN or curr_rating < int(rating_vals[-2]):
+        return False, ""
+
+    if quadrant not in ("Improving", "Leading"):
+        return False, ""
+    if mom_z <= 0.0 or (mom_z_delta5 <= 0.0 and ratio_z_delta5 <= 0.0):
+        return False, ""
+
+    aligned = pd.concat(
+        [price_series.rename('asset'), bench_series.rename('bench')],
+        axis=1,
+        join='inner'
+    ).dropna()
+    aligned = aligned[(aligned['asset'] > 0) & (aligned['bench'] > 0)]
+    if aligned.empty:
+        return False, ""
+
+    rel = aligned['asset'] / aligned['bench']
+
+    rs_line_new_high = (
+        len(rel) >= RS_LINE_NEW_HIGH_WINDOW
+        and float(rel.iloc[-1]) >= float(rel.tail(RS_LINE_NEW_HIGH_WINDOW).max()) * 0.998
+        and float(rel.iloc[-1]) > float(rel.iloc[-6])
+    )
+
+    mansfield_cross = False
+    if len(rel) >= MANSFIELD_MA_WINDOW + 5:
+        rel_ma = rel.rolling(MANSFIELD_MA_WINDOW).mean()
+        mansfield = (rel / rel_ma - 1.0) * 100.0
+        recent_prev = mansfield.tail(6).iloc[:-1].dropna()
+        if pd.notna(mansfield.iloc[-1]) and not recent_prev.empty:
+            mansfield_cross = (float(mansfield.iloc[-1]) > 0.0) and (float(recent_prev.min()) <= 0.0)
+
+    if not (rs_line_new_high or mansfield_cross):
+        return False, ""
+
+    if rvol_5_20 is not None and rvol_5_20 < EARLY_IGNITION_RVOL_MIN:
+        return False, ""
+
+    if rs_line_new_high and mansfield_cross:
+        reason = "RS新高+Mansfield翻正"
+    elif rs_line_new_high:
+        reason = f"RS線{RS_LINE_NEW_HIGH_WINDOW}日新高"
+    else:
+        reason = "Mansfield翻正"
+    return True, reason
 
 
 def build_vix_metrics(raw_vix_series, raw_vix3m_series=None):
@@ -720,55 +842,111 @@ def build_dxy_tnx_metrics(raw_dxy_series, raw_tnx_series):
     return f"{dxy_block}\n{tnx_block}"
 
 
-def _extract_close_series(raw_df, ticker):
-    """安全抽出單一標的嘅 Close 序列（相容 yfinance 單／多層欄位格式）"""
+def build_risk_barometer(data):
+    """計算機構級風險溫度計：HYG/IEF（信用利差）與 XLY/XLP（風險偏好）對比 EMA21/SMA50"""
+    pairs = [
+        ("HYG", "IEF", "HYG/IEF 信用", "信用健康", "信用收緊⚠️"),
+        ("XLY", "XLP", "XLY/XLP 風險偏好", "風險偏好升溫", "避險防禦"),
+    ]
+    lines = []
+    for num, den, label, bull_text, bear_text in pairs:
+        tag = tv_rs_link(num, bench=den, label=label, bold=True)
+        if num not in data.columns or den not in data.columns:
+            lines.append(f"⚪ {tag} 暫未能取得數據")
+            continue
+
+        pair_df = pd.concat(
+            [data[num].rename("num"), data[den].rename("den")],
+            axis=1,
+            join="inner"
+        ).dropna()
+        pair_df = pair_df[(pair_df["num"] > 0) & (pair_df["den"] > 0)]
+        if len(pair_df) < 21:
+            lines.append(f"⚪ {tag} 數據不足")
+            continue
+
+        ratio_s = pair_df["num"] / pair_df["den"]
+        latest = float(ratio_s.iloc[-1])
+        ema21 = float(ratio_s.ewm(span=21, adjust=False).mean().iloc[-1])
+        sma50 = float(ratio_s.rolling(window=50).mean().iloc[-1]) if len(ratio_s) >= 50 else ema21
+        chg_5d = ((latest / float(ratio_s.iloc[-6])) - 1.0) * 100.0 if len(ratio_s) >= 6 and float(ratio_s.iloc[-6]) > 0 else 0.0
+
+        if latest >= ema21 and latest >= sma50:
+            emoji, status = "🟢", bull_text
+        elif latest < ema21 and latest < sma50:
+            emoji, status = "🔴", bear_text
+        else:
+            emoji, status = "🟡", "中性震盪"
+
+        lines.append(f"{emoji} {tag} `{chg_5d:+.2f}%` (5D) · {status}")
+    return "\n".join(lines)
+
+
+def _extract_field_series(raw_df, ticker, field='Close'):
+    """安全抽出單一標的嘅指定欄位序列（相容 yfinance 單／多層欄位格式）"""
     if raw_df is None or raw_df.empty:
         return pd.Series(dtype=float)
     if isinstance(raw_df.columns, pd.MultiIndex):
-        if 'Close' not in raw_df.columns.get_level_values(0):
+        if field not in raw_df.columns.get_level_values(0):
             return pd.Series(dtype=float)
-        close_part = raw_df['Close']
-        if isinstance(close_part, pd.Series):
-            s = close_part
-        elif ticker in close_part.columns:
-            s = close_part[ticker]
-        elif close_part.shape[1] >= 1:
-            s = close_part.iloc[:, 0]
+        part = raw_df[field]
+        if isinstance(part, pd.Series):
+            s = part
+        elif ticker in part.columns:
+            s = part[ticker]
+        elif part.shape[1] >= 1:
+            s = part.iloc[:, 0]
         else:
             return pd.Series(dtype=float)
-    elif 'Close' in raw_df.columns:
-        close_part = raw_df['Close']
-        s = close_part.iloc[:, 0] if isinstance(close_part, pd.DataFrame) else close_part
-    elif ticker in raw_df.columns:
+    elif field in raw_df.columns:
+        part = raw_df[field]
+        s = part.iloc[:, 0] if isinstance(part, pd.DataFrame) else part
+    elif field == 'Close' and ticker in raw_df.columns:
         s = raw_df[ticker]
     else:
         return pd.Series(dtype=float)
     return s.dropna()
 
 
-def download_close_data_with_retry(ticker_list, period='2y', max_retries=2):
-    """批量下載 Close 數據；如個別標的因 timeout 等短暫失敗，自動改為單獨重試補抓"""
+def _extract_close_series(raw_df, ticker):
+    """相容舊介面：安全抽出單一標的嘅 Close 序列"""
+    return _extract_field_series(raw_df, ticker, field='Close')
+
+
+def download_market_data_with_retry(ticker_list, period='2y', max_retries=2):
+    """批量下載 Close 與 Volume 數據；如個別標的 Close 漏抓，自動單獨重試補抓"""
     try:
         # 改用 2 年數據，確保 12 個月 (252 日) 回報率加近 15 日 RS 歷史軌跡完整無 NaN
         raw = yf.download(ticker_list, period=period, progress=False, auto_adjust=True)
         if raw is None or raw.empty:
-            data = pd.DataFrame()
+            close_df = pd.DataFrame()
+            volume_df = pd.DataFrame()
         elif isinstance(raw.columns, pd.MultiIndex):
-            data = raw['Close'].copy() if 'Close' in raw.columns.get_level_values(0) else pd.DataFrame()
+            lvl0 = raw.columns.get_level_values(0)
+            close_df = raw['Close'].copy() if 'Close' in lvl0 else pd.DataFrame()
+            volume_df = raw['Volume'].copy() if 'Volume' in lvl0 else pd.DataFrame()
         elif 'Close' in raw.columns and len(ticker_list) == 1:
-            s = _extract_close_series(raw, ticker_list[0])
-            data = s.to_frame(name=ticker_list[0]) if not s.empty else pd.DataFrame()
+            s_c = _extract_field_series(raw, ticker_list[0], field='Close')
+            s_v = _extract_field_series(raw, ticker_list[0], field='Volume')
+            close_df = s_c.to_frame(name=ticker_list[0]) if not s_c.empty else pd.DataFrame()
+            volume_df = s_v.to_frame(name=ticker_list[0]) if not s_v.empty else pd.DataFrame()
         else:
-            data = raw.copy()
+            close_df = raw.copy()
+            volume_df = pd.DataFrame()
     except Exception as e:
         raise RuntimeError(f"Yahoo Finance 數據下載失敗: {e}")
 
-    if isinstance(data, pd.Series):
-        data = data.to_frame(name=ticker_list[0] if ticker_list else 'close')
-    if not data.empty:
-        data = data.dropna(axis=1, how='all')
+    if isinstance(close_df, pd.Series):
+        close_df = close_df.to_frame(name=ticker_list[0] if ticker_list else 'close')
+    if isinstance(volume_df, pd.Series):
+        volume_df = volume_df.to_frame(name=ticker_list[0] if ticker_list else 'volume')
+    if not close_df.empty:
+        close_df = close_df.dropna(axis=1, how='all')
+    if not volume_df.empty:
+        volume_df = volume_df.dropna(axis=1, how='all')
 
-    missing = [t for t in ticker_list if t not in data.columns or data[t].dropna().empty]
+    # 僅根據 Close 判斷漏抓；指數類標的（^VIX、^TNX 等）無 Volume 屬正常情況
+    missing = [t for t in ticker_list if t not in close_df.columns or close_df[t].dropna().empty]
     had_missing = bool(missing)
 
     for attempt in range(1, max_retries + 1):
@@ -782,17 +960,27 @@ def download_close_data_with_retry(ticker_list, period='2y', max_retries=2):
                 single_raw = yf.download(
                     t, period=period, progress=False, auto_adjust=True, threads=False
                 )
-                s = _extract_close_series(single_raw, t)
-                if s.empty:
+                s_c = _extract_field_series(single_raw, t, field='Close')
+                if s_c.empty:
                     still_missing.append(t)
                     continue
-                if data.empty:
-                    data = s.to_frame(name=t)
+                if close_df.empty:
+                    close_df = s_c.to_frame(name=t)
                 else:
-                    merged_index = data.index.union(s.index).sort_values()
-                    data = data.reindex(merged_index)
-                    data[t] = s.reindex(merged_index)
-                print(f"✅ 補抓成功：{t}（{len(s)} 筆）")
+                    merged_index = close_df.index.union(s_c.index).sort_values()
+                    close_df = close_df.reindex(merged_index)
+                    close_df[t] = s_c.reindex(merged_index)
+
+                s_v = _extract_field_series(single_raw, t, field='Volume')
+                if not s_v.empty:
+                    if volume_df.empty:
+                        volume_df = s_v.to_frame(name=t)
+                    else:
+                        v_index = volume_df.index.union(s_v.index).sort_values()
+                        volume_df = volume_df.reindex(v_index)
+                        volume_df[t] = s_v.reindex(v_index)
+
+                print(f"✅ 補抓成功：{t}（{len(s_c)} 筆）")
             except Exception as e:
                 print(f"⚠️ 補抓 {t} 失敗：{e}")
                 still_missing.append(t)
@@ -805,13 +993,13 @@ def download_close_data_with_retry(ticker_list, period='2y', max_retries=2):
         else:
             print(f"✅ 補抓完成，已齊全取得全部 {len(ticker_list)} 檔數據！")
 
-    return data
+    return close_df, volume_df
 
 
 def calculate_rrg_and_rs(prev_history):
-    print(f"正在下載全市場 {len(SECTORS)} 檔 ETF 及 SPY / RSP / VIX / VIX3M / DXY / US10Y 兩年數據...")
+    print(f"正在下載全市場 {len(SECTORS)} 檔 ETF 及 SPY / RSP / VIX / VIX3M / DXY / US10Y 兩年數據（含成交量）...")
 
-    data = download_close_data_with_retry(tickers, period='2y', max_retries=2)
+    data, volume_df = download_market_data_with_retry(tickers, period='2y', max_retries=2)
 
     if data is None or isinstance(data, pd.Series) or data.empty:
         raise ValueError("❌ 錯誤：Yahoo Finance 下載返回的數據為空，請稍後再試。")
@@ -828,16 +1016,37 @@ def calculate_rrg_and_rs(prev_history):
     # 強制鎖死對齊 SPY 嘅美股交易日期，防止外匯非美股交易日多出一行導致 ETF 單日變動歸零
     spy_valid_dates = data[BENCHMARK].dropna().index
     data = data.reindex(spy_valid_dates).dropna(axis=1, how='all').ffill()
+    # 成交量對齊交易日但唔做 ffill，保留缺失值為 NaN 以免虛增量能
+    if volume_df is not None and not volume_df.empty:
+        volume_df = volume_df.reindex(spy_valid_dates).dropna(axis=1, how='all')
+    else:
+        volume_df = pd.DataFrame(index=spy_valid_dates)
 
     if len(data) < 200:
         raise ValueError(f"❌ 錯誤：下載的 {BENCHMARK} 數據不足 200 筆（目前只有 {len(data)} 筆），無法計算 SMA200。")
 
-    # 1. 美股交易日期及 SPY 大市環境 (SMA200)
+    # 1. 美股交易日期及 SPY 混合均線大市環境 (EMA21 / SMA50 / SMA200 五態)
     spy_series = data[BENCHMARK].dropna()
     trade_date = spy_series.index[-1].strftime('%Y-%m-%d')
-    spy_sma200 = spy_series.rolling(window=200).mean().iloc[-1]
-    spy_latest = spy_series.iloc[-1]
-    is_bull_market = bool(spy_latest >= spy_sma200)
+    spy_ema21 = float(spy_series.ewm(span=21, adjust=False).mean().iloc[-1])
+    spy_sma50 = float(spy_series.rolling(window=50).mean().iloc[-1])
+    spy_sma200 = float(spy_series.rolling(window=200).mean().iloc[-1])
+    spy_latest = float(spy_series.iloc[-1])
+
+    if spy_latest >= spy_ema21 and spy_latest >= spy_sma50 and spy_latest >= spy_sma200:
+        spy_emoji, spy_status, regime_level, is_bull_market = "🟢", "強勢多頭", "bull", True
+    elif spy_latest < spy_ema21 and spy_latest >= spy_sma50 and spy_latest >= spy_sma200:
+        spy_emoji, spy_status, regime_level, is_bull_market = "🟡", "多頭回調", "pullback", True
+    elif spy_latest < spy_sma50 and spy_latest >= spy_sma200:
+        spy_emoji, spy_status, regime_level, is_bull_market = "🟠", "中期警戒", "caution", True
+    elif spy_latest < spy_sma200 and spy_latest >= spy_ema21:
+        spy_emoji, spy_status, regime_level, is_bull_market = "🔴", "空頭反彈", "bear_bounce", False
+    else:
+        spy_emoji, spy_status, regime_level, is_bull_market = "🔴", "空頭警戒", "bear", False
+
+    d21 = ((spy_latest / spy_ema21) - 1.0) * 100.0 if spy_ema21 > 0 else 0.0
+    d50 = ((spy_latest / spy_sma50) - 1.0) * 100.0 if spy_sma50 > 0 else 0.0
+    d200 = ((spy_latest / spy_sma200) - 1.0) * 100.0 if spy_sma200 > 0 else 0.0
 
     # 2. 方案 B：波段輪動平衡版 RS（1M 25% + 3M 35% + 6M 25% + 12M 15%）
     daily_returns = data.pct_change(1, fill_method=None)
@@ -874,7 +1083,7 @@ def calculate_rrg_and_rs(prev_history):
     else:
         rs_score_hist_df = weighted_df
 
-    # 逐日橫向轉換為 1–99 IBD RS 評分，即時追蹤連續上升日數與單次起漲突破
+    # 逐日橫向轉換為 1–99 IBD RS 評分，即時追蹤近 5 日變化、雙級啟動／突破訊號
     recent_scores = rs_score_hist_df.tail(15)
     n_cols = len(sector_cols)
     if n_cols > 1:
@@ -889,7 +1098,7 @@ def calculate_rrg_and_rs(prev_history):
             rs_score = float(rs_score_hist_df[t].iloc[-1])
             rs_rating = int(rs_rating_hist_df[t].iloc[-1])
 
-            # 計算連續 RS 評分上升日數、近 4 日軌跡及「剛突破起漲點」單次邊緣觸發
+            # 計算連續上升日數、5 日 RS 變化、近 4 日軌跡及「主升突破」單次邊緣觸發
             rating_vals = rs_rating_hist_df[t].values
             score_vals = recent_scores[t].values
             is_rs_breakout = detect_rs_breakout(rating_vals, score_vals)
@@ -903,17 +1112,44 @@ def calculate_rrg_and_rs(prev_history):
 
             streak_start_idx = max(0, len(rating_vals) - 1 - rs_up_streak)
             rs_streak_delta = int(rating_vals[-1] - rating_vals[streak_start_idx]) if rs_up_streak > 0 else 0
+            rs_5d_delta = int(rating_vals[-1] - rating_vals[-6]) if len(rating_vals) >= 6 else 0
             rs_trail = "➔".join(f"{int(v):02d}" for v in rating_vals[-4:]) if len(rating_vals) >= 4 else ""
 
-            # EMA + 100 軸錨定波幅標準化 RRG + 上一交易日遲滯防假轉倉緩衝區
             close_s = data[t]
-            ratio_z, mom_z = calc_ema_standardized_rrg(close_s, spy_series)
+            above_sma50 = bool(close_s.iloc[-1] >= close_s.rolling(50).mean().iloc[-1]) if len(close_s) >= 50 else None
+
+            # 5D / 20D 相對成交量（排除缺失及非正值）
+            rvol_5_20 = None
+            if t in volume_df.columns:
+                vol_s = volume_df[t].dropna()
+                vol_s = vol_s[vol_s > 0]
+                if len(vol_s) >= 20:
+                    avg20 = float(vol_s.tail(20).mean())
+                    if avg20 > 0:
+                        rvol_5_20 = float(vol_s.tail(5).mean() / avg20)
+
+            # EMA + 100 軸錨定波幅標準化 RRG + 5 日方向箭咀 + 上一交易日遲滯防假轉倉緩衝區
+            ratio_z, mom_z, ratio_z_delta5, mom_z_delta5 = calc_ema_standardized_rrg(close_s, spy_series)
+            rrg_arrow = get_rrg_direction_arrow(ratio_z_delta5, mom_z_delta5)
             item_hist = prev_history.get(t, {})
             past_records = [r for r in item_hist.get('records', []) if r.get('date') != trade_date]
             prev_quad = past_records[-1].get('quadrant') if past_records else None
 
             quadrant, quad_emoji, held_by_deadband = resolve_quadrant_with_deadband(
                 ratio_z, mom_z, prev_quad=prev_quad, deadband=RRG_DEADBAND_SIGMA
+            )
+
+            # 早期啟動偵測（RS線新高 / Mansfield RS 翻正 + 量能確認）
+            is_early_ignition, ignition_reason = detect_early_ignition(
+                close_s,
+                spy_series,
+                rating_vals,
+                quadrant,
+                mom_z,
+                ratio_z_delta5,
+                mom_z_delta5,
+                rvol_5_20,
+                is_rs_breakout,
             )
 
             results.append({
@@ -924,10 +1160,16 @@ def calculate_rrg_and_rs(prev_history):
                 'rs_rating': rs_rating,
                 'rs_up_streak': rs_up_streak,
                 'rs_streak_delta': rs_streak_delta,
+                'rs_5d_delta': rs_5d_delta,
                 'rs_trail': rs_trail,
                 'is_rs_breakout': is_rs_breakout,
+                'is_early_ignition': is_early_ignition,
+                'ignition_reason': ignition_reason,
+                'rvol_5_20': rvol_5_20,
+                'above_sma50': above_sma50,
                 'ratio_z': ratio_z,
                 'mom_z': mom_z,
+                'rrg_arrow': rrg_arrow,
                 'quadrant': quadrant,
                 'quad_emoji': quad_emoji,
                 'held_by_deadband': held_by_deadband
@@ -936,7 +1178,7 @@ def calculate_rrg_and_rs(prev_history):
     df_rs = pd.DataFrame(results)
     df_rs = df_rs.sort_values(by='rs_score', ascending=False).reset_index(drop=True)
 
-    # 3. 組合手機版頂部 SPY / RSP / VIX / VIX3M / DXY / US10Y 宏觀儀表板
+    # 3. 組合手機版頂部 SPY / RSP / VIX / VIX3M / DXY / US10Y / 風險溫度計 宏觀儀表板
     n = len(df_rs)
     beat_count = int((df_rs['rs_score'] > 0).sum())
     if beat_count == n:
@@ -947,10 +1189,10 @@ def calculate_rrg_and_rs(prev_history):
         spy_rs_display = f"RS {calc_virtual_rs_rating(0.0, df_rs['rs_score']):02d}"
 
     spy_tag = tv_link(BENCHMARK)
-    if is_bull_market:
-        spy_line = f"🟢 {spy_tag} `{spy_rs_display}` · 多頭牛市 (企穩 SMA200)"
-    else:
-        spy_line = f"🔴 {spy_tag} `{spy_rs_display}` · 空頭警戒 (跌破 SMA200)"
+    spy_line = (
+        f"{spy_emoji} {spy_tag} `{spy_rs_display}` · {spy_status}\n"
+        f"-#  EMA21 {d21:+.1f}% · SMA50 {d50:+.1f}% · SMA200 {d200:+.1f}%"
+    )
 
     rsp_info = None
     rsp_tag = tv_link(EQUAL_WEIGHT_BENCHMARK)
@@ -996,7 +1238,7 @@ def calculate_rrg_and_rs(prev_history):
 
         rsp_rs_rating = calc_virtual_rs_rating(rsp_rs_score, df_rs['rs_score'])
 
-        rsp_ratio_z, rsp_mom_z = calc_ema_standardized_rrg(rsp_series, spy_series)
+        rsp_ratio_z, rsp_mom_z, _, _ = calc_ema_standardized_rrg(rsp_series, spy_series)
         rsp_quad, rsp_quad_emoji, _ = resolve_quadrant_with_deadband(
             rsp_ratio_z, rsp_mom_z, prev_quad=None, deadband=0.0
         )
@@ -1026,15 +1268,19 @@ def calculate_rrg_and_rs(prev_history):
 
     vix_block, vix_info = build_vix_metrics(raw_vix_series, raw_vix3m_series)
     dxy_tnx_block = build_dxy_tnx_metrics(raw_dxy_series, raw_tnx_series)
+    risk_barometer_block = build_risk_barometer(data)
 
+    session_label = get_session_label()
+    session_suffix = f"（{session_label}）" if session_label else ""
     market_regime = (
-        f"### 📡 大市環境｜{trade_date}\n"
+        f"### 📡 大市環境｜{trade_date}{session_suffix}\n"
         f"{spy_line}\n"
         f"{rsp_line}\n"
         f"{vix_block}\n"
-        f"{dxy_tnx_block}"
+        f"{dxy_tnx_block}\n"
+        f"{risk_barometer_block}"
     )
-    return df_rs, market_regime, trade_date, is_bull_market, rsp_info, vix_info
+    return df_rs, market_regime, trade_date, is_bull_market, rsp_info, vix_info, regime_level
 
 
 # ==========================================
@@ -1052,8 +1298,15 @@ def format_rank_change(current_rank, prev_rank):
         return "─"
 
 
+def _format_rvol_tag(rvol):
+    """若 5D/20D 相對成交量有效且達放量門檻，回傳簡短量能標記"""
+    if pd.notna(rvol) and float(rvol) >= EARLY_IGNITION_RVOL_MIN:
+        return f" · 量{float(rvol):.2f}x"
+    return ""
+
+
 def generate_mobile_cards(sub_df, prev_history, trade_date):
-    """生成手機直向緊湊 2 行卡片清單：粗體代號開 K 線、中文名開對 SPY 圖；⭐轉倉／🔥起漲才展開額外細字"""
+    """生成手機直向緊湊 2 行卡片清單：粗體代號開 K 線、中文名開對 SPY 圖；⭐轉倉／🌱啟動／🔥突破才展開額外細字"""
     cards = []
     rotations = []
 
@@ -1080,8 +1333,11 @@ def generate_mobile_cards(sub_df, prev_history, trade_date):
         quad_zh = QUADRANT_ZH.get(quad, quad)
         ratio_z = float(row['ratio_z'])
         mom_z = float(row['mom_z'])
+        rrg_arrow = str(row.get('rrg_arrow', ''))
         held_by_deadband = bool(row['held_by_deadband'])
-        rs_up_streak = int(row.get('rs_up_streak', 0))
+        rs_5d_delta = int(row.get('rs_5d_delta', 0))
+        rvol = row.get('rvol_5_20', None)
+        vol_part = _format_rvol_tag(rvol)
 
         full_ranks = past_ranks + [rank]
         full_quads = past_quads + [quad]
@@ -1123,25 +1379,28 @@ def generate_mobile_cards(sub_df, prev_history, trade_date):
                 priority,
                 rank,
                 f"▸ **#{rank:02d}** {ticker_link} {name_rs_link} `RS {int(row['rs_rating']):02d}`\n"
-                f"-#  {prev_emoji}{prev_quad_zh} ➔ {emoji}{quad_zh} (趨勢 {ratio_z:+.1f}σ / 動能 {mom_z:+.1f}σ)"
+                f"-#  {prev_emoji}{prev_quad_zh} ➔ {emoji}{quad_zh} (趨勢 {ratio_z:+.1f}σ{rrg_arrow} / 動能 {mom_z:+.1f}σ)"
             ))
 
         quad_tag = f"{quad_zh}🛡️" if (not has_rotated and held_by_deadband) else quad_zh
         rs_badge = f"RS {int(row['rs_rating']):02d}"
         is_streak = bool(row.get('is_rs_breakout', False))
+        is_early = bool(row.get('is_early_ignition', False))
         is_thermo = ticker in THERMOMETER_ONLY_TICKERS
 
-        # 主行尾端集中顯示特別標記（溫度計 🌡️、剛轉倉 ⭐、起漲突破 🔥）
+        # 主行尾端集中顯示特別標記（溫度計 🌡️、剛轉倉 ⭐、早期啟動 🌱、主升突破 🔥）
         tail_icons = ""
         if is_thermo:
             tail_icons += " 🌡️"
         if has_rotated:
             tail_icons += " ⭐"
+        if is_early:
+            tail_icons += " 🌱"
         if is_streak:
             tail_icons += " 🔥"
 
         sub_parts = [
-            f"{quad_tag}({ratio_z:+.1f}σ)",
+            f"{quad_tag}({ratio_z:+.1f}σ{rrg_arrow})",
             quality_str,
             f"5日均{avg_rank_5d:.1f}"
         ]
@@ -1156,13 +1415,19 @@ def generate_mobile_cards(sub_df, prev_history, trade_date):
                 f"-# ⭐轉倉 · {prev_emoji}{prev_quad_zh}➔{emoji}{quad_zh} · 動能{mom_z:+.1f}σ"
             )
 
-        # 條件展開 2：當日剛觸發起漲突破，寫明連升日數與近 4 日 RS 軌跡
+        # 條件展開 2：當日觸發早期啟動，寫明觸發指標與量能
+        if is_early:
+            ignition_reason = str(row.get('ignition_reason', ''))
+            item_lines.append(
+                f"-# 🌱早期啟動 · {ignition_reason} · 5日{rs_5d_delta:+d}{vol_part}"
+            )
+
+        # 條件展開 3：當日剛觸發主升突破，寫明 5 日淨升幅、量能與近 4 日 RS 軌跡
         if is_streak:
-            rs_streak_delta = int(row.get('rs_streak_delta', 0))
             rs_trail = str(row.get('rs_trail', ''))
             trail_part = f" · 近4日 {rs_trail}" if rs_trail else ""
             item_lines.append(
-                f"-# 🔥剛穿{RS_STREAK_MIN_RATING} · 連升{rs_up_streak}日(+{rs_streak_delta}){trail_part}"
+                f"-# 🔥剛穿{RS_STREAK_MIN_RATING} · 5日{rs_5d_delta:+d}{vol_part}{trail_part}"
             )
 
         cards.append("\n".join(item_lines))
@@ -1176,61 +1441,110 @@ def generate_mobile_list(sub_df, prev_history, trade_date):
     return "\n".join(cards), rotations
 
 
+def build_early_ignition_summary(df):
+    """彙整全市場早期啟動（🌱 RS 線新高／Mansfield 翻正 + 動能向上 + 量能確認）標的"""
+    header = f"### 🌱 早期啟動雷達（RS<{EARLY_IGNITION_MAX_RATING}｜新高／翻正）"
+
+    if df.empty or 'is_early_ignition' not in df.columns:
+        return f"{header}\n-# 今日暫無符合條件之早期啟動標的"
+
+    ign_df = df[df['is_early_ignition']].copy()
+    if ign_df.empty:
+        return f"{header}\n-# 今日暫無符合條件之早期啟動標的"
+
+    ign_df['_is_thermo'] = ign_df['ticker'].isin(THERMOMETER_ONLY_TICKERS)
+    ign_df = ign_df.sort_values(by=['_is_thermo', 'rs_5d_delta', 'global_rank'], ascending=[True, False, True])
+
+    max_show = 5
+    lines = []
+    for _, row in ign_df.head(max_show).iterrows():
+        quad_zh = QUADRANT_ZH.get(row['quadrant'], row['quadrant'])
+        thermo_tag = " · 🌡️溫度計" if row['ticker'] in THERMOMETER_ONLY_TICKERS else ""
+        vol_part = _format_rvol_tag(row.get('rvol_5_20', None))
+        rrg_arrow = str(row.get('rrg_arrow', ''))
+        t_link = tv_link(row['ticker'])
+        n_link = tv_rs_link(row['ticker'], label=row['name'], bold=False)
+        lines.append(
+            f"🌱 **#{int(row['global_rank']):02d}** {t_link} {n_link} "
+            f"`RS {int(row['rs_rating']):02d}` (5日 `{int(row['rs_5d_delta']):+d}`)\n"
+            f"-#  {row['quad_emoji']}{quad_zh}({float(row['ratio_z']):+.1f}σ{rrg_arrow}) · {row['ignition_reason']}{vol_part}{thermo_tag}"
+        )
+
+    extra_note = (
+        f"\n-# ...另外尚有 {len(ign_df) - max_show} 檔早期啟動（明細見下方 🌱 標記）"
+        if len(ign_df) > max_show
+        else ""
+    )
+    return header + "\n" + "\n".join(lines) + extra_note
+
+
 def build_rs_streak_summary(df):
-    """彙整全市場剛由低於門檻突破起漲、且連續 RS 上升嘅單次特別提示"""
+    """彙整全市場剛由低於門檻突破、且 5 日淨升幅達標嘅主升突破提示"""
     spy_suffix = "／轉贏SPY" if RS_BREAKOUT_INCLUDE_SPY else ""
-    header = f"### 🔥 起漲突破提示（連升{RS_STREAK_DAYS}日剛穿{RS_STREAK_MIN_RATING}{spy_suffix}）"
+    header = f"### 🔥 主升突破提示（{RS_BREAKOUT_LOOKBACK}日強升+{RS_BREAKOUT_MIN_GAIN}剛穿{RS_STREAK_MIN_RATING}{spy_suffix}）"
 
     if df.empty or 'is_rs_breakout' not in df.columns:
-        return f"{header}\n-# 今日暫無板塊剛由低於 {RS_STREAK_MIN_RATING} 連升突破起漲"
+        return f"{header}\n-# 今日暫無板塊剛由低於 {RS_STREAK_MIN_RATING} 強勢突破"
 
     streak_df = df[df['is_rs_breakout']].copy()
     if streak_df.empty:
-        return f"{header}\n-# 今日暫無板塊剛由低於 {RS_STREAK_MIN_RATING} 連升突破起漲"
+        return f"{header}\n-# 今日暫無板塊剛由低於 {RS_STREAK_MIN_RATING} 強勢突破"
 
     streak_df = streak_df.sort_values(by=['global_rank'], ascending=[True])
 
-    max_show = 6
+    max_show = 5
     lines = []
     for _, row in streak_df.head(max_show).iterrows():
         quad_zh = QUADRANT_ZH.get(row['quadrant'], row['quadrant'])
         thermo_tag = " · 🌡️溫度計" if row['ticker'] in THERMOMETER_ONLY_TICKERS else ""
+        vol_part = _format_rvol_tag(row.get('rvol_5_20', None))
+        rrg_arrow = str(row.get('rrg_arrow', ''))
         t_link = tv_link(row['ticker'])
         n_link = tv_rs_link(row['ticker'], label=row['name'], bold=False)
         lines.append(
             f"🔥 **#{int(row['global_rank']):02d}** {t_link} {n_link} "
-            f"`RS {int(row['rs_rating']):02d}` (連升{int(row['rs_up_streak'])}日 `+{int(row['rs_streak_delta'])}`)\n"
-            f"-#  {row['quad_emoji']}{quad_zh}({float(row['ratio_z']):+.1f}σ) · 近4日 {row['rs_trail']}{thermo_tag}"
+            f"`RS {int(row['rs_rating']):02d}` (5日 `{int(row['rs_5d_delta']):+d}`)\n"
+            f"-#  {row['quad_emoji']}{quad_zh}({float(row['ratio_z']):+.1f}σ{rrg_arrow}) · 近4日 {row['rs_trail']}{vol_part}{thermo_tag}"
         )
 
     extra_note = (
-        f"\n-# ...另外尚有 {len(streak_df) - max_show} 檔剛起漲突破（明細見下方 🔥 標記）"
+        f"\n-# ...另外尚有 {len(streak_df) - max_show} 檔剛突破（明細見下方 🔥 標記）"
         if len(streak_df) > max_show
         else ""
     )
     return header + "\n" + "\n".join(lines) + extra_note
 
 
-def build_spy_benchmark_summary(df, rsp_info=None, vix_info=None):
-    """手機版 SPY / RSP 基準分界線與跑贏廣度"""
+def build_spy_benchmark_summary(df, rsp_info=None):
+    """手機版 SPY / RSP 基準分界線與純股票板塊廣度（含 >50MA 比例）"""
     n = len(df)
     if n == 0:
         return ""
 
-    beat_df = df[df['rs_score'] > 0]
-    beat_count = len(beat_df)
-    beat_pct = (beat_count / n) * 100.0
+    equity_df = df[~df['ticker'].isin(THERMOMETER_ONLY_TICKERS)]
+    eq_n = len(equity_df)
+    if eq_n == 0:
+        equity_df = df
+        eq_n = n
 
-    if beat_count == n:
+    beat_df = equity_df[equity_df['rs_score'] > 0]
+    beat_count = len(beat_df)
+    beat_pct = (beat_count / eq_n) * 100.0
+
+    all_beat_df = df[df['rs_score'] > 0]
+    if len(all_beat_df) == n:
         spy_rs_str = "RS <01"
+    elif len(all_beat_df) == 0:
+        spy_rs_str = "RS >99"
+    else:
+        spy_rs_str = f"RS {calc_virtual_rs_rating(0.0, df['rs_score']):02d}"
+
+    if beat_count == eq_n:
         threshold_str = "RS ≥ 01 (全數跑贏)"
     elif beat_count == 0:
-        spy_rs_str = "RS >99"
-        threshold_str = "無標的跑贏 ⚠️"
+        threshold_str = "無股票跑贏 ⚠️"
     else:
-        spy_rs = calc_virtual_rs_rating(0.0, df['rs_score'])
         min_beat_rs = int(beat_df['rs_rating'].min())
-        spy_rs_str = f"RS {spy_rs:02d}"
         threshold_str = f"RS ≥ {min_beat_rs:02d}"
 
     if beat_pct >= 60:
@@ -1240,6 +1554,14 @@ def build_spy_benchmark_summary(df, rsp_info=None, vix_info=None):
     else:
         breadth_tag = "極度窄幅（權重抱團⚠️）"
 
+    sma50_part = ""
+    if 'above_sma50' in equity_df.columns:
+        sma50_valid = equity_df['above_sma50'].dropna()
+        if not sma50_valid.empty:
+            sma50_count = int(sma50_valid.sum())
+            sma50_pct = (sma50_count / len(sma50_valid)) * 100.0
+            sma50_part = f" · >50MA `{sma50_pct:.0f}%`"
+
     spy_tag = tv_link(BENCHMARK)
     rsp_part = (
         f" · {tv_link(EQUAL_WEIGHT_BENCHMARK)} `RS {rsp_info['rs_rating']:02d}` ({rsp_info['vs_spy']})"
@@ -1247,31 +1569,18 @@ def build_spy_benchmark_summary(df, rsp_info=None, vix_info=None):
         else ""
     )
 
-    vix_part = ""
-    if vix_info:
-        term_str = (
-            f" · 期限比 `{vix_info['term_ratio']:.2f}`"
-            if vix_info.get('term_ratio') is not None
-            else ""
-        )
-        vix_part = (
-            f"\n▸ {tv_link(VIX_TICKER, label='VIX')} {vix_info['emoji']}`{vix_info['latest']:.2f}` (`{vix_info['chg_pct']:+.1f}%`){term_str}\n"
-            f"-#  {vix_info['term_emoji']} {vix_info['term_title']} · {vix_info['term_note']}"
-        )
-
     shield_count = int(df['held_by_deadband'].sum()) if 'held_by_deadband' in df.columns else 0
     shield_note = f" · 🛡️緩衝鎖定 `{shield_count}` 檔" if shield_count > 0 else ""
 
     return (
         f"### 🎯 大市基準與廣度\n"
         f"▸ {spy_tag} `{spy_rs_str}`{rsp_part}\n"
-        f"▸ **跑贏門檻** **`{threshold_str}`** · 廣度 `{beat_count}/{n} ({beat_pct:.0f}%)`\n"
+        f"▸ **跑贏門檻** **`{threshold_str}`** · 股票廣度 `{beat_count}/{eq_n} ({beat_pct:.0f}%)`{sma50_part}\n"
         f"-#  {breadth_tag}{shield_note}"
-        f"{vix_part}"
     )
 
 
-def build_top_leading_summary(df, is_bull_market):
+def build_top_leading_summary(df, is_bull_market, regime_level="bull"):
     """純強勢領先榜：列出 Top 5 領先股票板塊與相對趨勢強度（不含現價及配倉）"""
     all_leading = df[df['quadrant'] == 'Leading'].copy()
     equity_leading = all_leading[~all_leading['ticker'].isin(THERMOMETER_ONLY_TICKERS)].head(5).copy()
@@ -1301,35 +1610,34 @@ def build_top_leading_summary(df, is_bull_market):
     for _, row in equity_leading.iterrows():
         t_link = tv_link(row['ticker'])
         n_link = tv_rs_link(row['ticker'], label=row['name'], bold=False)
+        rrg_arrow = str(row.get('rrg_arrow', ''))
         lines.append(
             f"🟢 **#{int(row['global_rank']):02d}** {t_link} {n_link} "
-            f"`RS {int(row['rs_rating']):02d}` · 強{row['ratio_z']:+.1f}σ"
+            f"`RS {int(row['rs_rating']):02d}` · 強{row['ratio_z']:+.1f}σ{rrg_arrow}"
         )
 
     if not is_bull_market:
         header += "\n-# ⚠️ 空頭警戒：SPY 跌破 SMA200，市場逆風建議控制倉位"
+    elif regime_level == "caution":
+        header += "\n-# 🟠 中期警戒：SPY 跌破 SMA50，建議收緊倉位留意風險偏好"
 
     return header + "\n" + "\n".join(lines) + macro_note
 
 
 def build_system_legend():
-    """系統圖示與指標說明（放於 Embed 5/5 獨立 field，總長低於 1,024 上限且避開 description 上限）"""
+    """系統圖示與指標說明（放於 Embed 5/5 獨立 field，總長低於 1,024 上限）"""
     return (
         "-# 💡 撳英文代號開 K 線｜撳中文名開「對SPY」強弱圖\n"
-        "-# **【RRG 四象限】**\n"
-        "-# 🟢 領先(強勢主升) · 🔵 改善(築底反轉)\n"
-        "-# 🟡 轉弱(高位減速) · 🔴 落後(弱勢迴避)\n"
-        "-# **【特別訊號與標記】**\n"
-        f"-# 🔥 起漲突破：連升{RS_STREAK_DAYS}日剛穿 RS {RS_STREAK_MIN_RATING}（單次觸發）\n"
-        f"-# ⭐ 剛跨象限轉倉 · 🛡️ ±{RRG_DEADBAND_SIGMA:.2f}σ 緩衝防假轉倉\n"
-        "-# ▲▼─ 較上日排名變動 · 📈穩升 📉回落 ⚠️大震\n"
-        "-# ⚡ VIX 倒掛收斂或重返正價差（留意見底訊號）\n"
-        "-# 🌡️ 宏觀溫度計：債券／大宗商品／BTC，僅供參考\n"
+        "-# **【RRG 四象限與方向】**\n"
+        "-# 🟢 領先 · 🔵 改善 · 🟡 轉弱 · 🔴 落後｜↗️↘️⬆️⬇️ 5日動能方向\n"
+        "-# **【雙級啟動與訊號】**\n"
+        f"-# 🌱 早期啟動：RS<{EARLY_IGNITION_MAX_RATING}、{RS_LINE_NEW_HIGH_WINDOW}日RS新高／Mansfield翻正＋量能\n"
+        f"-# 🔥 主升突破：{RS_BREAKOUT_LOOKBACK}日強升+{RS_BREAKOUT_MIN_GAIN}剛穿 RS {RS_STREAK_MIN_RATING}（單次觸發）\n"
+        f"-# ⭐ 轉倉 · 🛡️ ±{RRG_DEADBAND_SIGMA:.2f}σ 緩衝 · ⚡ VIX 見底訊號 · 🌡️ 溫度計\n"
         "-# **【核心指標】**\n"
-        "-# • RS 01-99：1/3/6/12月綜合強弱（高於 SPY 算跑贏）\n"
-        "-# • (±σ)：相對 SPY 趨勢強度（正數越大越強）\n"
-        "-# • 5日均：近 5 日平均排名（數字越細越強）\n"
-        "-# • DXY / US10Y：🟢偏軟鬆綁 · 🟠偏強 · 🔴壓估值"
+        "-# • 大市環境：SPY `EMA21/SMA50/SMA200` 五態＋信用／風險偏好\n"
+        "-# • RS 01-99：1/3/6/12月強弱｜股票廣度剔除10檔溫度計\n"
+        "-# • (±σ) 趨勢強度 · 5日均 排名 · 量x 相對量(5D/20D)"
     )
 
 
@@ -1361,7 +1669,7 @@ def get_discord_webhook_urls():
     return urls
 
 
-def send_to_discord(df, prev_history, market_regime, trade_date, is_bull_market, rsp_info=None, vix_info=None):
+def send_to_discord(df, prev_history, market_regime, trade_date, is_bull_market, rsp_info=None, vix_info=None, regime_level="bull"):
     webhook_urls = get_discord_webhook_urls()
     if not webhook_urls:
         raise RuntimeError("❌ 錯誤：未設定 DISCORD_WEBHOOK_URL 環境變數（或為空值）")
@@ -1378,8 +1686,8 @@ def send_to_discord(df, prev_history, market_regime, trade_date, is_bull_market,
     cards_res, rot_res = generate_mobile_cards(df_res, prev_history, trade_date)
     cards_global, rot_global = generate_mobile_cards(df_global, prev_history, trade_date)
 
-    # 跨象限轉倉快訊最多顯示 8 條（轉強優先），確保雙超連結下仍穩壓喺 4,096 字元內
-    max_rot_show = 8
+    # 跨象限轉倉快訊最多顯示 6 條（轉強優先），為早期啟動雷達預留充足空間並壓喺總上限內
+    max_rot_show = 6
     all_rotations_sorted = sorted(rot_core + rot_sub + rot_res + rot_global, key=lambda x: (x[0], x[1]))
     rotation_lines = [item[2] for item in all_rotations_sorted]
     if rotation_lines:
@@ -1402,16 +1710,21 @@ def send_to_discord(df, prev_history, market_regime, trade_date, is_bull_market,
         f"🔴 落後 `{quad_counts.get('Lagging', 0)}`"
     )
 
-    spy_benchmark_section = build_spy_benchmark_summary(df, rsp_info, vix_info=None)
+    spy_benchmark_section = build_spy_benchmark_summary(df, rsp_info)
+    early_ignition_section = build_early_ignition_summary(df)
     rs_streak_section = build_rs_streak_summary(df)
-    top_leading_section = build_top_leading_summary(df, is_bull_market)
+    top_leading_section = build_top_leading_summary(df, is_bull_market, regime_level=regime_level)
     system_legend_section = build_system_legend()
     current_time_iso = datetime.now(timezone.utc).isoformat()
+
+    session_label = get_session_label()
+    footer_prefix = f"{session_label} • " if session_label else ""
 
     summary_sections = [
         f"{market_regime}\n",
         f"{spy_benchmark_section}\n",
         f"{market_breadth_summary}\n",
+        f"{early_ignition_section}\n",
         f"{rs_streak_section}\n",
         f"{rotation_section}\n",
         top_leading_section
@@ -1467,7 +1780,7 @@ def send_to_discord(df, prev_history, market_regime, trade_date, is_bull_market,
         ],
         "color": 15844367,
         "footer": {
-            "text": f"美股數據日：{trade_date} • 波段RS(1/3/6/12M) • EMA標準化RRG (±{RRG_DEADBAND_SIGMA:.2f}σ)"
+            "text": f"{footer_prefix}美股數據日：{trade_date} • 波段RS(1/3/6/12M) • EMA標準化RRG (±{RRG_DEADBAND_SIGMA:.2f}σ)"
         },
         "timestamp": current_time_iso
     }
@@ -1504,6 +1817,6 @@ def send_to_discord(df, prev_history, market_regime, trade_date, is_bull_market,
 # ==========================================
 if __name__ == "__main__":
     prev_history = load_previous_history()
-    df_result, market_regime, trade_date, is_bull_market, rsp_info, vix_info = calculate_rrg_and_rs(prev_history)
-    send_to_discord(df_result, prev_history, market_regime, trade_date, is_bull_market, rsp_info, vix_info)
+    df_result, market_regime, trade_date, is_bull_market, rsp_info, vix_info, regime_level = calculate_rrg_and_rs(prev_history)
+    send_to_discord(df_result, prev_history, market_regime, trade_date, is_bull_market, rsp_info, vix_info, regime_level=regime_level)
     save_current_history(df_result, trade_date)
